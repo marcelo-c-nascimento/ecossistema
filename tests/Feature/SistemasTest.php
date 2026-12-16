@@ -197,6 +197,8 @@ it('builds the signature exactly as the contract says', function () {
 });
 
 it('sends a name to another address only when configured, keeping the Host header', function () {
+    config(['services.ecossistema.redirecionar_nomes' => '']);
+
     expect(ClienteDoSistema::redirecionar('http://plataforma.localhost/ecossistema/v1/estado'))
         ->toBe(['http://plataforma.localhost/ecossistema/v1/estado', null]);
 
