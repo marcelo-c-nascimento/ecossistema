@@ -6,6 +6,7 @@ use App\Enums\SituacaoDaAtivacao;
 use App\Enums\SituacaoDoPasso;
 use App\Models\Ativacao;
 use App\Models\Contratacao;
+use App\Models\Sistema;
 use App\Models\Usuario;
 use App\Support\Registros\Registros;
 use Illuminate\Support\Sleep;
@@ -149,6 +150,23 @@ class Ativador
             : "{$contratacao->sistema->nome} de {$empresa}";
     }
 
+    /**
+     * A empresa no sistema depois de um pedido de criação sem resposta: devolve a empresa se ela
+     * existe em criação ou ativa, senão null (aí o passo falha com a mensagem do silêncio).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function consultarDepoisDoSilencio(Sistema $sistema, string $identificador): ?array
+    {
+        try {
+            $empresa = ClienteDoSistema::para($sistema)->get('empresas/'.$identificador);
+        } catch (FalhaNoSistema) {
+            return null;
+        }
+
+        return in_array($empresa['situacao'] ?? null, ['em_criacao', 'ativa'], true) ? $empresa : null;
+    }
+
     /** Faz um passo e devolve a mensagem para a tela. */
     private function passo(string $chave, Ativacao $ativacao): string
     {
@@ -168,7 +186,18 @@ class Ativador
             $administrador = $sistema->pede_administrador && $c->situacao_da_ativacao !== SituacaoDaAtivacao::Antiga && $c->dentro_de_id === null
                 ? ($ativacao->dados['administrador'] ?? null)
                 : null;
-            $resposta = ClienteDoSistema::para($sistema)->put('empresas/'.$c->identificador, Provisionamento::corpoDaEmpresa($c, is_array($administrador) ? $administrador : null));
+            try {
+                $resposta = ClienteDoSistema::para($sistema)->put('empresas/'.$c->identificador, Provisionamento::corpoDaEmpresa($c, is_array($administrador) ? $administrador : null));
+            } catch (FalhaNoSistema $e) {
+                // Sem resposta (status nulo): o sistema pode ter recebido e seguido preparando.
+                // Pergunta antes de dar como falha; a empresa em criação ou ativa segue.
+                $resposta = $e->status === null ? $this->consultarDepoisDoSilencio($sistema, (string) $c->identificador) : null;
+
+                if ($resposta === null) {
+                    throw $e;
+                }
+            }
+
             $ativacao->update(['dados' => [...$ativacao->dados, 'situacao_no_sistema' => $resposta['situacao'] ?? null]]);
             $gerida = ($resposta['gerida_pelo_ecossistema'] ?? null) === true ? ' Gerida pelo Ecossistema.' : '';
 

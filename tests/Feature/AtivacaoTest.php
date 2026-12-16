@@ -318,3 +318,34 @@ it('sends the services map also to the activated subsystem inside the same syste
     Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['enfeites' => true]);
     Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa-cnx') && $r['servicos'] === ['enfeites' => true]);
 });
+
+it('asks the system before failing when the creation request gets no answer, and goes on if it is being prepared', function () {
+    [$empresa, $encorpus] = empresaComEncorpus();
+    $consultas = 0;
+    Http::fake(function (Request $r) use (&$consultas) {
+        return match ($r->method()) {
+            'PUT' => Http::failedConnection(),
+            'GET' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa'])),
+            default => Http::response([], 200),
+        };
+    });
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", [
+        'identificador' => 'alfa', 'administrador' => ['nome' => 'Pessoa Adm', 'email' => 'adm@alfa.test'],
+    ])->assertSessionHasNoErrors();
+
+    expect($encorpus->refresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and(Ativacao::query()->latest('id')->first()->passos[0]['mensagem'])->toBe('Encorpus começou a preparar a empresa.');
+});
+
+it('fails the creation step when the request gets no answer and the system does not have the company', function () {
+    [$empresa, $encorpus] = empresaComEncorpus();
+    Http::fake(fn (Request $r) => $r->method() === 'PUT' ? Http::failedConnection() : Http::response(['mensagem' => 'Não há.'], 404));
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", [
+        'identificador' => 'alfa', 'administrador' => ['nome' => 'Pessoa Adm', 'email' => 'adm@alfa.test'],
+    ])->assertSessionHasNoErrors();
+
+    expect($encorpus->refresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Falhou)
+        ->and(Ativacao::query()->latest('id')->first()->passos[0]['mensagem'])->toContain('não respondeu');
+});
