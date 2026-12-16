@@ -71,6 +71,28 @@ class Provisionamento
     }
 
     /**
+     * O mapa de serviços também vai a cada subsistema ativado dentro do mesmo sistema: é ele que
+     * atende o serviço dentro do hospedeiro (o Suporte e os enfeites do Encorpus vêm do Conectus).
+     *
+     * @return list<string> os nomes dos subsistemas que receberam
+     */
+    public static function servicosAosSubsistemas(Contratacao $hospedeiro): array
+    {
+        $nomes = [];
+
+        foreach ($hospedeiro->dentro()->with(['sistema', 'empresa', 'dentroDe'])->get() as $sub) {
+            if ($sub->eServico() || ! $sub->ativada()) {
+                continue;
+            }
+
+            ClienteDoSistema::para($sub->sistema)->put('empresas/'.$sub->identificador, self::corpoDaEmpresa($sub));
+            $nomes[] = $sub->sistema->nome;
+        }
+
+        return $nomes;
+    }
+
+    /**
      * Manda o estado atual de uma contratação já ativada ao sistema e registra o resultado
      * (módulos, serviços, situação, desligar e religar). Nunca apaga nada no sistema.
      *
@@ -86,6 +108,7 @@ class Provisionamento
             if ($contratacao->eServico()) {
                 $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Serviço sem sistema.');
                 ClienteDoSistema::para($hospedeiro->sistema)->put('empresas/'.$hospedeiro->identificador, self::corpoDaEmpresa($hospedeiro));
+                self::servicosAosSubsistemas($hospedeiro);
                 $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
             } elseif ($contratacao->eSubsistema()) {
                 $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Subsistema sem sistema.');

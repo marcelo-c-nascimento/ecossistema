@@ -306,3 +306,15 @@ it('never prepares an activation inside a system that is not activated, whatever
     expect(Ativacao::query()->count())->toBe(0);
     Http::assertNothingSent();
 });
+
+it('sends the services map also to the activated subsystem inside the same system, which serves it', function () {
+    [$empresa, $encorpus, $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    sistemasDeMentira();
+
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/dentro/".sistemaDaCarga('enfeites')->id, ['ligado' => true])
+        ->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['enfeites' => true]);
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa-cnx') && $r['servicos'] === ['enfeites' => true]);
+});

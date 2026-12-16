@@ -159,8 +159,9 @@ class Ativador
         if ($chave === 'servico') {
             $hospedeiro ?? throw new FalhaNoSistema('Serviço sem o sistema onde roda.');
             ClienteDoSistema::para($hospedeiro->sistema)->put('empresas/'.$hospedeiro->identificador, Provisionamento::corpoDaEmpresa($hospedeiro));
+            $subsistemas = Provisionamento::servicosAosSubsistemas($hospedeiro);
 
-            return "{$hospedeiro->sistema->nome} recebeu o mapa de serviços.";
+            return "{$hospedeiro->sistema->nome} recebeu o mapa de serviços".($subsistemas !== [] ? ' (e também '.implode(', ', $subsistemas).', que atende o serviço dentro dele).' : '.');
         }
 
         if ($chave === 'empresa') {
