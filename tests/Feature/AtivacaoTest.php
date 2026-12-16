@@ -5,6 +5,8 @@ use App\Models\Ativacao;
 use App\Models\Contratacao;
 use App\Models\Empresa;
 use App\Models\Registro;
+use App\Support\Integracao\Ativador;
+use App\Support\Integracao\FalhaNoSistema;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -289,4 +291,18 @@ it('sends the services map when a service linked the old way changes inside an a
 
     Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['enfeites' => true]);
     expect($enfeites->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada);
+});
+
+it('never prepares an activation inside a system that is not activated, whatever the path', function () {
+    sistemasDeMentira();
+    [, $encorpus] = empresaComEncorpus();
+    $suporte = Contratacao::query()->create([
+        'empresa_id' => $encorpus->empresa_id, 'sistema_id' => sistemaDaCarga('suporte')->id, 'dentro_de_id' => $encorpus->id, 'ligado' => true,
+    ]);
+
+    expect(fn () => Ativador::preparar($suporte->load('dentroDe.sistema'), [], null))
+        ->toThrow(FalhaNoSistema::class, 'Ative Encorpus primeiro.');
+
+    expect(Ativacao::query()->count())->toBe(0);
+    Http::assertNothingSent();
 });

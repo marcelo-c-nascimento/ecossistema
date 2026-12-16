@@ -70,6 +70,14 @@ class Ativador
      */
     public static function preparar(Contratacao $contratacao, array $dados, ?Usuario $usuario): Ativacao
     {
+        // Dentro de um sistema, só com ele ativado: senão o pedido ao hospedeiro criaria a empresa
+        // lá sem o primeiro administrador (a tela já confere; isto vale por qualquer caminho).
+        $hospedeiro = $contratacao->dentroDe;
+
+        if ($hospedeiro !== null && ! $hospedeiro->ativada()) {
+            throw new FalhaNoSistema("Ative {$hospedeiro->sistema->nome} primeiro.");
+        }
+
         $contratacao->update(['situacao_da_ativacao' => SituacaoDaAtivacao::EmAndamento]);
 
         return Ativacao::query()->create([
