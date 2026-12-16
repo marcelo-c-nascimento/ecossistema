@@ -17,10 +17,15 @@ type Linha = {
     id: number;
     nome: string;
     codigo: string;
-    tipo: string;
+    cidade: string | null;
     grupo: string | null;
     situacao: 'ativa' | 'suspensa';
-    sistemas: { nome: string; ligado: boolean }[];
+    sistemas: {
+        nome: string;
+        ligado: boolean;
+        situacao: string;
+        situacaoRotulo: string;
+    }[];
 };
 
 const props = defineProps<{ empresas: Linha[] }>();
@@ -35,7 +40,7 @@ const filtradas = computed(() => {
 
     return termo
         ? props.empresas.filter((e) =>
-              `${e.nome} ${e.codigo} ${e.tipo} ${e.grupo ?? ''}`
+              `${e.nome} ${e.codigo} ${e.cidade ?? ''} ${e.grupo ?? ''}`
                   .toLowerCase()
                   .includes(termo),
           )
@@ -47,7 +52,7 @@ const lista = useListaNaMemoria(() => filtradas.value, {
     valores: {
         nome: (e) => e.nome,
         codigo: (e) => e.codigo,
-        tipo: (e) => e.tipo,
+        cidade: (e) => e.cidade ?? '',
         grupo: (e) => e.grupo ?? '',
         situacao: (e) => e.situacao,
     },
@@ -63,7 +68,9 @@ const lista = useListaNaMemoria(() => filtradas.value, {
     >
         <template v-if="administrador" #acoes>
             <Button as-child
-                ><Link href="/empresas/nova"><Plus /> Nova empresa</Link></Button
+                ><Link href="/empresas/nova"
+                    ><Plus /> Nova empresa</Link
+                ></Button
             >
         </template>
     </CabecalhoDaPagina>
@@ -74,7 +81,7 @@ const lista = useListaNaMemoria(() => filtradas.value, {
         <Input
             v-model="busca"
             class="pl-9"
-            placeholder="Procurar (nome, código, tipo ou grupo)"
+            placeholder="Procurar (nome, código, cidade ou grupo)"
             aria-label="Procurar empresa"
         />
     </div>
@@ -86,8 +93,11 @@ const lista = useListaNaMemoria(() => filtradas.value, {
                         <TituloDaColuna coluna="nome" :lista="lista.controle"
                             >Empresa</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="tipo" :lista="lista.controle"
-                            >Tipo</TituloDaColuna
+                        <TituloDaColuna coluna="codigo" :lista="lista.controle"
+                            >Código</TituloDaColuna
+                        >
+                        <TituloDaColuna coluna="cidade" :lista="lista.controle"
+                            >Cidade</TituloDaColuna
                         >
                         <th>Sistemas</th>
                         <TituloDaColuna coluna="grupo" :lista="lista.controle"
@@ -112,20 +122,30 @@ const lista = useListaNaMemoria(() => filtradas.value, {
                                 class="font-medium hover:text-primary"
                                 >{{ e.nome }}</Link
                             >
-                            <span
-                                class="block font-mono text-xs text-muted-foreground"
-                                >{{ e.codigo }}</span
-                            >
                         </td>
-                        <td>{{ e.tipo }}</td>
+                        <td class="font-mono tabular-nums">{{ e.codigo }}</td>
+                        <td>{{ e.cidade ?? '—' }}</td>
                         <td>
                             <span class="flex flex-wrap gap-1">
                                 <Badge
                                     v-for="s in e.sistemas"
                                     :key="s.nome"
-                                    :variant="s.ligado ? 'soft' : 'secondary'"
+                                    :variant="
+                                        !s.ligado
+                                            ? 'secondary'
+                                            : s.situacao === 'ativada'
+                                              ? 'success'
+                                              : 'soft'
+                                    "
+                                    :title="s.situacaoRotulo"
                                     >{{ s.nome
-                                    }}{{ s.ligado ? '' : ' (desligado)' }}</Badge
+                                    }}{{
+                                        !s.ligado
+                                            ? ' · desligado'
+                                            : s.situacao === 'ativada'
+                                              ? ''
+                                              : ` · ${s.situacaoRotulo.toLowerCase()}`
+                                    }}</Badge
                                 >
                                 <span
                                     v-if="!e.sistemas.length"
@@ -143,7 +163,9 @@ const lista = useListaNaMemoria(() => filtradas.value, {
                                         : 'warning'
                                 "
                                 >{{
-                                    e.situacao === 'ativa' ? 'Ativa' : 'Suspensa'
+                                    e.situacao === 'ativa'
+                                        ? 'Ativa'
+                                        : 'Suspensa'
                                 }}</Badge
                             >
                         </td>

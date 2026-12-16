@@ -2,10 +2,9 @@
 import { Head } from '@inertiajs/vue3';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
-import type { TipoComAreas } from '@/components/ecossistema/FormularioDaEmpresa.vue';
 import FormularioDaEmpresa from '@/components/ecossistema/FormularioDaEmpresa.vue';
 
-defineProps<{ tipos: TipoComAreas[]; grupos: string[] }>();
+defineProps<{ grupos: string[]; proximoCodigo: string }>();
 </script>
 
 <template>
@@ -13,9 +12,9 @@ defineProps<{ tipos: TipoComAreas[]; grupos: string[] }>();
     <CabecalhoDaPagina
         sobretitulo="Empresas"
         titulo="Nova empresa"
-        descricao="Uma empresa cliente da MarkCel. Depois de cadastrar, escolha os sistemas dela."
+        descricao="Uma empresa cliente da MarkCel. O código é gerado pelo Ecossistema. Depois de cadastrar, escolha os sistemas dela."
     />
     <CardDeSecao>
-        <FormularioDaEmpresa :tipos="tipos" :grupos="grupos" />
+        <FormularioDaEmpresa :grupos="grupos" :proximo-codigo="proximoCodigo" />
     </CardDeSecao>
 </template>

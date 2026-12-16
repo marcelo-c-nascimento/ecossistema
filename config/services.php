@@ -45,4 +45,12 @@ return [
         'avaliacoes' => env('GOOGLE_AVALIACOES_URL', 'https://mybusiness.googleapis.com/v4'),
     ],
 
+    // A API de provisionamento dos sistemas (Etapa 2): o tempo de cada chamada e a espera da
+    // criação assíncrona (o Encorpus prepara a clínica em segundo plano).
+    'ecossistema' => [
+        'timeout' => (int) env('ECOSSISTEMA_TIMEOUT', 15),
+        'espera_da_criacao' => (int) env('ECOSSISTEMA_ESPERA_DA_CRIACAO', 180),
+        'intervalo_da_espera' => (int) env('ECOSSISTEMA_INTERVALO_DA_ESPERA', 3),
+    ],
+
 ];

@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Support\Telas;
+
+use App\Models\Contratacao;
+use App\Models\ModuloDoSistema;
+use App\Models\Sistema;
+use App\Support\Cadastros\Identificador;
+
+/** Uma contratação como a tela da empresa a mostra (sem credenciais nem segredos). */
+class ContratacaoNaTela
+{
+    /** @return array<string, mixed> */
+    public static function montar(Contratacao $c): array
+    {
+        $antes = $c->situacao_da_ativacao->antesDaAtivacao();
+
+        return [
+            'id' => $c->id,
+            'ligado' => $c->ligado,
+            'mudouEm' => $c->mudou_em?->toIso8601String(),
+            'identificador' => $c->identificador,
+            // A sugestão vem do nome da empresa (só para quem ainda não tem identificador).
+            'sugestao' => $c->identificador ?? ($c->eServico() ? null : Identificador::sugerir($c->empresa->nome, $c->sistema_id, $c->id)),
+            'demonstracao' => $c->demonstracao,
+            'situacao' => $c->situacao_da_ativacao->value,
+            'situacaoRotulo' => $c->situacao_da_ativacao->rotulo(),
+            'antesDaAtivacao' => $antes,
+            'ativadaEm' => $c->ativada_em?->toIso8601String(),
+            'enviadaEm' => $c->enviada_em?->toIso8601String(),
+            'erroNoEnvio' => $c->erro_no_envio,
+            'temCredenciais' => $c->credenciais !== null,
+            'modulos' => $c->sistema->modulos->map(fn (ModuloDoSistema $m) => [
+                'chave' => $m->chave,
+                'nome' => $m->nome,
+                'descricao' => $m->descricao,
+                'ligado' => $c->moduloLigado($m->chave),
+            ])->values()->all(),
+            'ativacao' => $c->ultimaAtivacao?->paraATela(),
+            'podeTentarDeNovo' => $c->podeTentarDeNovo(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function sistema(Sistema $s): array
+    {
+        return [
+            'id' => $s->id,
+            'nome' => $s->nome,
+            'codigo' => $s->codigo,
+            'papeis' => $s->papeis(),
+            'temApi' => $s->temApi(),
+            'pedeAdministrador' => $s->pede_administrador,
+        ];
+    }
+}

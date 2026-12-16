@@ -20,7 +20,7 @@ class ServicosController extends Controller
         return Inertia::render('servicos/Show', [
             'servico' => [
                 ...$sistema->only(['id', 'nome', 'codigo', 'descricao']),
-                'ligaEm' => $sistema->ligaEm()->pluck('nome'),
+                'ligaEm' => $sistema->soServico() ? ['qualquer sistema'] : $sistema->ligaEm()->pluck('nome')->all(),
                 'empresas' => Contratacao::query()->where('sistema_id', $sistema->id)->where('ligado', true)->distinct()->count('empresa_id'),
             ],
         ]);

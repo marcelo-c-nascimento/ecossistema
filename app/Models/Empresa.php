@@ -8,11 +8,13 @@ use Database\Factories\EmpresaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Uma empresa cliente da MarkCel. O código é o identificador curto, o mesmo em todos os sistemas.
+ * Uma empresa cliente da MarkCel. O código é numérico, de 4 dígitos ("0001"), gerado pelo
+ * Ecossistema na criação e nunca muda. O identificador em cada sistema (o slug) fica na
+ * contratação.
  *
  * @property int $id
  * @property string $codigo
@@ -24,12 +26,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $cidade
  * @property string|null $uf
  * @property string|null $observacoes
- * @property int $tipo_de_empresa_id
  * @property int|null $grupo_id
  * @property SituacaoDaEmpresa $situacao
  * @property CarbonImmutable|null $suspensa_em
  * @property string|null $motivo_da_suspensao
- * @property-read TipoDeEmpresa $tipo
  * @property-read GrupoDeEmpresas|null $grupo
  */
 class Empresa extends Model
@@ -46,10 +46,26 @@ class Empresa extends Model
         return ['situacao' => SituacaoDaEmpresa::class, 'suspensa_em' => 'datetime'];
     }
 
-    /** @return BelongsTo<TipoDeEmpresa, $this> */
-    public function tipo(): BelongsTo
+    /**
+     * Cria a empresa com o próximo código (o maior + 1). Uma trava do banco impede duas criações
+     * ao mesmo tempo de pegarem o mesmo número.
+     *
+     * @param  array<string, mixed>  $atributos
+     */
+    public static function criarComCodigo(array $atributos): self
     {
-        return $this->belongsTo(TipoDeEmpresa::class, 'tipo_de_empresa_id');
+        return DB::transaction(function () use ($atributos) {
+            DB::select('select pg_advisory_xact_lock(?)', [7310001]);
+
+            return self::query()->create([...$atributos, 'codigo' => self::proximoCodigo()]);
+        });
+    }
+
+    public static function proximoCodigo(): string
+    {
+        $maior = (int) self::query()->whereRaw("codigo ~ '^[0-9]{4}\$'")->max('codigo');
+
+        return str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
     }
 
     /** @return BelongsTo<GrupoDeEmpresas, $this> */
@@ -58,22 +74,9 @@ class Empresa extends Model
         return $this->belongsTo(GrupoDeEmpresas::class, 'grupo_id');
     }
 
-    /** @return BelongsToMany<AreaDeAtuacao, $this> */
-    public function areas(): BelongsToMany
-    {
-        return $this->belongsToMany(AreaDeAtuacao::class, 'areas_da_empresa', 'empresa_id', 'area_de_atuacao_id')
-            ->withPivot('principal')->orderByPivot('principal', 'desc')->orderBy('nome');
-    }
-
     /** @return HasMany<Contratacao, $this> */
     public function contratacoes(): HasMany
     {
         return $this->hasMany(Contratacao::class);
-    }
-
-    /** @return HasMany<ValorConfigurado, $this> */
-    public function valores(): HasMany
-    {
-        return $this->hasMany(ValorConfigurado::class);
     }
 }

@@ -24,47 +24,73 @@ export type Opcao = { id: number; nome: string };
 /** Uma entrada do grupo "Serviços" do menu (um item marcado como Serviço). */
 export type ServicoNoMenu = { codigo: string; nome: string };
 
-/** As espécies de item configurável. */
-export type EspecieDoItem = 'termo' | 'texto' | 'lista' | 'liga_desliga';
-
-export type Termo = { singular: string; plural: string };
-
-export type ValorDoItem = Termo | string | string[] | boolean | null;
-
-/** Um item que um sistema, subsistema ou serviço declara como configurável. */
-export type ItemConfiguravel = {
-    id: number;
+/** Um passo da ativação de uma contratação. */
+export type PassoDaAtivacao = {
     chave: string;
+    nome: string;
+    situacao: 'pendente' | 'em_andamento' | 'feito' | 'falhou' | 'desfeito';
     rotulo: string;
-    grupo: string | null;
-    especie: EspecieDoItem;
-    padrao: ValorDoItem;
-    ajuda: string | null;
-    empresaAjusta: boolean;
-    ordem: number;
+    mensagem: string | null;
+    em: string | null;
 };
 
-/** De onde vem o valor que vale (do mais geral ao mais específico). */
-export type OrigemDoValor = 'padrao' | 'tipo' | 'area' | 'empresa';
-
-/** Um item na tela de configuração de um nível (tipo, área ou empresa). */
-export type ItemNaConfiguracao = ItemConfiguravel & {
-    /** O valor gravado neste nível (null: herda). */
-    proprio: ValorDoItem;
-    temProprio: boolean;
-    /** O que vale, considerando os níveis de cima. */
-    vale: ValorDoItem;
-    origem: OrigemDoValor;
-    /** O nome da área de onde vem o valor, quando a origem é uma área. */
-    origemNome: string | null;
-    /** Neste nível dá para gravar (na empresa, só os itens que ela pode ajustar). */
-    editavel: boolean;
+export type Ativacao = {
+    id: number;
+    situacao: 'em_andamento' | 'feita' | 'falhou';
+    iniciadaEm: string;
+    terminadaEm: string | null;
+    passos: PassoDaAtivacao[];
 };
 
-/** Os itens de um sistema, para uma tela de configuração. */
-export type ConfiguracaoDoSistema = {
-    sistema: { id: number; nome: string; codigo: string };
-    itens: ItemNaConfiguracao[];
+export type SituacaoDaAtivacao =
+    | 'nao_ativada'
+    | 'antiga'
+    | 'em_andamento'
+    | 'ativada'
+    | 'falhou';
+
+export type ModuloNaContratacao = {
+    chave: string;
+    nome: string;
+    descricao: string | null;
+    ligado: boolean;
+};
+
+/** O que a empresa tem num sistema (ou dentro dele), como a tela mostra. */
+export type ContratacaoNaTela = {
+    id: number;
+    ligado: boolean;
+    mudouEm: string | null;
+    identificador: string | null;
+    sugestao: string | null;
+    demonstracao: boolean;
+    situacao: SituacaoDaAtivacao;
+    situacaoRotulo: string;
+    antesDaAtivacao: boolean;
+    ativadaEm: string | null;
+    enviadaEm: string | null;
+    erroNoEnvio: string | null;
+    temCredenciais: boolean;
+    modulos: ModuloNaContratacao[];
+    ativacao: Ativacao | null;
+    /** Falhou, ou parou no meio há mais de 15 minutos. */
+    podeTentarDeNovo: boolean;
+};
+
+export type SistemaNaTela = {
+    id: number;
+    nome: string;
+    codigo: string;
+    papeis: string[];
+    temApi: boolean;
+    pedeAdministrador: boolean;
+};
+
+/** O resultado do envio a um sistema (suspender, reativar, módulos, desligar). */
+export type ResultadoDoEnvio = {
+    ok: boolean;
+    sistema: string;
+    mensagem: string;
 };
 
 export type Registro = {

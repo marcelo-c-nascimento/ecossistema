@@ -1,20 +1,35 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Pencil, Plus, Trash2 } from '@lucide/vue';
+import { Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
-import FormularioDoItem from '@/components/ecossistema/FormularioDoItem.vue';
+import ConexaoDoSistema from '@/components/ecossistema/ConexaoDoSistema.vue';
+import type { ModuloDoSistema } from '@/components/ecossistema/FormularioDoModulo.vue';
+import FormularioDoModulo from '@/components/ecossistema/FormularioDoModulo.vue';
 import FormularioDoSistema from '@/components/ecossistema/FormularioDoSistema.vue';
+import RodapeDaLista from '@/components/listas/RodapeDaLista.vue';
+import TituloDaColuna from '@/components/listas/TituloDaColuna.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useListaNaMemoria } from '@/composables/useListaDaTela';
 import { confirmar } from '@/lib/confirmar';
 import { classeDaTabela } from '@/lib/estilos';
-import { ROTULO_DA_ESPECIE, resumoDoValor } from '@/lib/valores';
-import type { EspecieDoItem, ItemConfiguravel } from '@/types/ecossistema';
 
-type Item = ItemConfiguravel & { valores: number };
+type EmpresaQueTem = {
+    id: number;
+    contratacao: number;
+    nome: string;
+    codigo: string;
+    identificador: string | null;
+    situacaoDaEmpresa: string;
+    como: string;
+    ligado: boolean;
+    ativacao: string;
+    ativacaoRotulo: string;
+    demonstracao: boolean;
+};
 
 const props = defineProps<{
     sistema: {
@@ -25,42 +40,77 @@ const props = defineProps<{
         e_sistema: boolean;
         e_subsistema: boolean;
         e_servico: boolean;
+        soServico: boolean;
+        endereco_da_api: string | null;
+        temSegredo: boolean;
+        pede_administrador: boolean;
+        estado: {
+            versao: string | null;
+            servicos: string[];
+            subsistemas: string[];
+            caracteristicas: Record<string, unknown>;
+        } | null;
+        estadoLidoEm: string | null;
         papeis: string[];
         liga_em: number[];
         ligaEmNomes: string[];
         podemLigarAqui: { id: number; nome: string; papeis: string[] }[];
     };
     opcoesDeOndeLigar: { id: number; nome: string }[];
-    itens: Item[];
-    especies: { valor: EspecieDoItem; rotulo: string }[];
-    empresas: {
-        id: number;
-        nome: string;
-        codigo: string;
-        tipo: string;
-        situacao: string;
-        como: string;
-        ligado: boolean;
-    }[];
+    modulos: ModuloDoSistema[];
+    empresas: EmpresaQueTem[];
 }>();
 
 const pagina = usePage();
-const administrador = computed(() => pagina.props.auth.usuario?.administrador);
-const declarando = ref(false);
+const administrador = computed(
+    () => !!pagina.props.auth.usuario?.administrador,
+);
+const novoModulo = ref(false);
 const editando = ref<number | null>(null);
+const atualizando = ref(false);
 
-async function excluirItem(item: Item): Promise<void> {
+const lista = useListaNaMemoria(() => props.empresas, {
+    chave: `ecossistema:sistema:${props.sistema.id}:empresas`,
+    valores: {
+        nome: (e) => e.nome,
+        codigo: (e) => e.codigo,
+        identificador: (e) => e.identificador ?? '',
+        como: (e) => e.como,
+        ativacao: (e) => e.ativacaoRotulo,
+    },
+});
+
+const corDaAtivacao = (situacao: string) =>
+    (
+        {
+            ativada: 'success',
+            antiga: 'neutral',
+            em_andamento: 'soft',
+            falhou: 'danger',
+        } as Record<string, 'success' | 'neutral' | 'soft' | 'danger'>
+    )[situacao] ?? 'secondary';
+
+function atualizarDoSistema(): void {
+    atualizando.value = true;
+    router.post(
+        `/sistemas/${props.sistema.id}/modulos/atualizar`,
+        {},
+        { preserveScroll: true, onFinish: () => (atualizando.value = false) },
+    );
+}
+
+async function excluirModulo(modulo: ModuloDoSistema): Promise<void> {
     const ok = await confirmar({
-        titulo: `Excluir o item «${item.rotulo}»?`,
-        descricao: item.valores
-            ? `Os ${item.valores} valor(es) preenchido(s) nos tipos, áreas e empresas saem junto.`
-            : 'Nenhum tipo, área ou empresa preencheu este item.',
+        titulo: `Excluir o módulo «${modulo.nome}»?`,
+        descricao: modulo.desligadoEm
+            ? `Ele está desligado em ${modulo.desligadoEm} empresa(s); nas outras ${props.empresas.length - modulo.desligadoEm} está ligado. Sai do Ecossistema; o sistema continua com ele até deixar de informar.`
+            : `Está em uso nas ${props.empresas.length} empresa(s) que têm ${props.sistema.nome}. Sai do Ecossistema; o sistema continua com ele até deixar de informar.`,
         confirmar: 'Excluir',
         perigo: true,
     });
 
     if (ok) {
-        router.delete(`/sistemas/${props.sistema.id}/itens/${item.id}`, {
+        router.delete(`/sistemas/${props.sistema.id}/modulos/${modulo.id}`, {
             preserveScroll: true,
         });
     }
@@ -70,7 +120,7 @@ async function excluir(): Promise<void> {
     const ok = await confirmar({
         titulo: `Excluir ${props.sistema.nome}?`,
         descricao:
-            'Só dá para excluir sem nenhuma empresa. Os itens configuráveis e os valores preenchidos saem junto.',
+            'Só dá para excluir sem nenhuma empresa. Os módulos saem junto.',
         confirmar: 'Excluir',
         perigo: true,
     });
@@ -107,148 +157,187 @@ async function excluir(): Promise<void> {
 
     <CardDeSecao
         titulo="Empresas que têm"
-        :descricao="`Para ligar ou desligar, abra a empresa (Empresas › a empresa › Sistemas).`"
+        descricao="Para ligar, ativar ou desligar, abra a empresa (Empresas › a empresa › Sistemas)."
         sem-padding
     >
-        <table v-if="empresas.length" :class="classeDaTabela">
-            <thead>
-                <tr>
-                    <th>Empresa</th>
-                    <th>Tipo</th>
-                    <th>Como</th>
-                    <th>Situação</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="e in empresas" :key="`${e.id}-${e.como}`">
-                    <td>
-                        <Link
-                            :href="`/empresas/${e.id}?aba=sistemas`"
-                            class="font-medium hover:text-primary"
-                            >{{ e.nome }}</Link
+        <template v-if="empresas.length">
+            <table :class="classeDaTabela">
+                <thead>
+                    <tr>
+                        <TituloDaColuna coluna="nome" :lista="lista.controle"
+                            >Empresa</TituloDaColuna
                         >
-                        <span
-                            class="block font-mono text-xs text-muted-foreground"
-                            >{{ e.codigo }}</span
+                        <TituloDaColuna coluna="codigo" :lista="lista.controle"
+                            >Código</TituloDaColuna
                         >
-                    </td>
-                    <td>{{ e.tipo }}</td>
-                    <td>{{ e.como }}</td>
-                    <td>
-                        <Badge :variant="e.ligado ? 'success' : 'secondary'">{{
-                            e.ligado ? 'Ligado' : 'Desligado'
-                        }}</Badge>
-                        <span
-                            v-if="e.situacao !== 'Ativa'"
-                            class="ml-2 text-xs text-muted-foreground"
-                            >(empresa {{ e.situacao.toLowerCase() }})</span
+                        <TituloDaColuna
+                            coluna="identificador"
+                            :lista="lista.controle"
+                            >Identificador</TituloDaColuna
                         >
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+                        <TituloDaColuna coluna="como" :lista="lista.controle"
+                            >Como</TituloDaColuna
+                        >
+                        <TituloDaColuna
+                            coluna="ativacao"
+                            :lista="lista.controle"
+                            >Ativação</TituloDaColuna
+                        >
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="e in lista.pagina.value.data"
+                        :key="e.contratacao"
+                        class="hover:bg-muted/50"
+                    >
+                        <td class="min-w-40">
+                            <Link
+                                :href="`/empresas/${e.id}?aba=sistemas`"
+                                class="font-medium hover:text-primary"
+                                >{{ e.nome }}</Link
+                            >
+                            <span
+                                v-if="e.situacaoDaEmpresa !== 'Ativa'"
+                                class="block text-xs text-muted-foreground"
+                                >Empresa
+                                {{ e.situacaoDaEmpresa.toLowerCase() }}</span
+                            >
+                        </td>
+                        <td class="font-mono tabular-nums">{{ e.codigo }}</td>
+                        <td class="font-mono text-xs">
+                            {{ e.identificador ?? '—' }}
+                        </td>
+                        <td class="whitespace-nowrap">{{ e.como }}</td>
+                        <td>
+                            <span class="flex flex-wrap gap-1">
+                                <Badge :variant="corDaAtivacao(e.ativacao)">{{
+                                    e.ativacaoRotulo
+                                }}</Badge>
+                                <Badge v-if="!e.ligado" variant="secondary"
+                                    >Desligado</Badge
+                                >
+                                <Badge v-if="e.demonstracao" variant="warning"
+                                    >Demonstração</Badge
+                                >
+                            </span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <RodapeDaLista
+                :pagina="lista.pagina.value"
+                :lista="lista.controle"
+            />
+        </template>
         <p v-else class="px-5 py-4 text-sm text-muted-foreground">
             Nenhuma empresa tem {{ sistema.nome }} ainda.
         </p>
     </CardDeSecao>
 
     <CardDeSecao
-        v-if="sistema.e_sistema"
-        titulo="O que pode ser ligado dentro dele"
-        descricao="Subsistemas e serviços que informam que podem ser ligados aqui."
+        v-if="!sistema.soServico"
+        titulo="Conexão com o sistema"
+        :descricao="`Por onde o Ecossistema cria, ativa, suspende e importa as empresas em ${sistema.nome}.`"
     >
-        <ul v-if="sistema.podemLigarAqui.length" class="space-y-1 text-sm">
-            <li v-for="s in sistema.podemLigarAqui" :key="s.id">
-                <Link :href="`/sistemas/${s.id}`" class="hover:text-primary">{{
-                    s.nome
-                }}</Link>
-                <span class="text-muted-foreground">
-                    ({{ s.papeis.join(', ') }})</span
-                >
-            </li>
-        </ul>
-        <p v-else class="text-sm text-muted-foreground">Nada ainda.</p>
+        <ConexaoDoSistema
+            :key="`${sistema.endereco_da_api}-${sistema.temSegredo}-${sistema.estadoLidoEm}`"
+            :sistema="sistema"
+            :pode-editar="administrador"
+        />
     </CardDeSecao>
 
     <CardDeSecao
-        titulo="Itens configuráveis"
-        :descricao="`O que ${sistema.nome} declara: o tipo de empresa preenche, a área de atuação pode sobrepor e a empresa pode ajustar (se marcado). Item novo aparece na hora para preencher.`"
+        v-if="!sistema.soServico"
+        titulo="Módulos"
+        :descricao="`O que ${sistema.nome} tem e a MarkCel liga ou desliga por empresa (todos nascem ligados). &quot;Atualizar do sistema&quot; lê a lista que ${sistema.nome} informa: acrescenta e atualiza, nunca apaga.`"
         sem-padding
     >
         <template v-if="administrador" #acao>
             <Button
                 size="sm"
-                data-test="declarar-item"
+                variant="outline"
+                :disabled="atualizando"
+                data-test="atualizar-modulos"
+                @click="atualizarDoSistema"
+                ><RefreshCw /> Atualizar do sistema</Button
+            >
+            <Button
+                size="sm"
+                data-test="novo-modulo"
                 @click="
-                    declarando = true;
+                    novoModulo = true;
                     editando = null;
                 "
-                ><Plus /> Declarar item</Button
+                ><Plus /> Novo módulo</Button
             >
         </template>
-        <div v-if="declarando" class="p-5">
-            <FormularioDoItem
+        <div v-if="novoModulo" class="border-b border-border p-5">
+            <FormularioDoModulo
                 :sistema-id="sistema.id"
-                :especies="especies"
-                @fechar="declarando = false"
+                @fechar="novoModulo = false"
             />
         </div>
-        <table v-if="itens.length" :class="classeDaTabela">
+        <table v-if="modulos.length" :class="classeDaTabela">
             <thead>
                 <tr>
-                    <th>Item</th>
-                    <th>Espécie</th>
-                    <th>Padrão</th>
-                    <th>Empresa ajusta</th>
-                    <th>Preenchido em</th>
-                    <th v-if="administrador"></th>
+                    <th>Módulo</th>
+                    <th>Chave</th>
+                    <th>Desligado em</th>
+                    <th v-if="administrador" class="w-px"></th>
                 </tr>
             </thead>
             <tbody>
-                <template v-for="item in itens" :key="item.id">
-                    <tr :data-test="`item-${item.chave}`">
-                        <td>
-                            <span class="font-medium">{{ item.rotulo }}</span>
+                <template v-for="m in modulos" :key="m.id">
+                    <tr :data-test="`modulo-${m.chave}`">
+                        <td class="min-w-48">
+                            <span class="font-medium">{{ m.nome }}</span>
+                            <Badge
+                                v-if="m.foraDoSistema"
+                                variant="warning"
+                                class="ml-2"
+                                title="A última leitura do sistema não trouxe este módulo."
+                                >Fora do sistema</Badge
+                            >
                             <span
-                                class="block font-mono text-xs text-muted-foreground"
-                                >{{ item.chave
-                                }}{{ item.grupo ? ` · ${item.grupo}` : '' }}</span
+                                v-if="m.descricao"
+                                class="block text-xs text-muted-foreground"
+                                >{{ m.descricao }}</span
                             >
                         </td>
-                        <td class="whitespace-nowrap">
-                            {{ ROTULO_DA_ESPECIE[item.especie] }}
+                        <td class="font-mono text-xs whitespace-nowrap">
+                            {{ m.chave }}
                         </td>
-                        <td class="max-w-xs truncate text-muted-foreground">
-                            {{ resumoDoValor(item.especie, item.padrao) }}
+                        <td class="whitespace-nowrap tabular-nums">
+                            {{ m.desligadoEm }} empresa(s)
                         </td>
-                        <td>{{ item.empresaAjusta ? 'Sim' : 'Não' }}</td>
-                        <td class="tabular-nums">{{ item.valores }}</td>
                         <td v-if="administrador" class="whitespace-nowrap">
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                :aria-label="`Editar ${item.rotulo}`"
-                                @click="
-                                    editando = item.id;
-                                    declarando = false;
-                                "
-                                ><Pencil
-                            /></Button>
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                :aria-label="`Excluir ${item.rotulo}`"
-                                @click="excluirItem(item)"
-                                ><Trash2
-                            /></Button>
+                            <span class="flex justify-end gap-1">
+                                <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    :aria-label="`Editar ${m.nome}`"
+                                    @click="
+                                        editando = m.id;
+                                        novoModulo = false;
+                                    "
+                                    ><Pencil
+                                /></Button>
+                                <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    :aria-label="`Excluir ${m.nome}`"
+                                    @click="excluirModulo(m)"
+                                    ><Trash2
+                                /></Button>
+                            </span>
                         </td>
                     </tr>
-                    <tr v-if="editando === item.id">
-                        <td :colspan="administrador ? 6 : 5">
-                            <FormularioDoItem
+                    <tr v-if="editando === m.id">
+                        <td :colspan="administrador ? 4 : 3">
+                            <FormularioDoModulo
                                 :sistema-id="sistema.id"
-                                :item="item"
-                                :especies="especies"
+                                :modulo="m"
                                 @fechar="editando = null"
                             />
                         </td>
@@ -256,9 +345,30 @@ async function excluir(): Promise<void> {
                 </template>
             </tbody>
         </table>
-        <p v-else-if="!declarando" class="px-5 py-4 text-sm text-muted-foreground">
-            {{ sistema.nome }} ainda não declarou itens configuráveis.
+        <p
+            v-else-if="!novoModulo"
+            class="px-5 py-4 text-sm text-muted-foreground"
+        >
+            {{ sistema.nome }} ainda não tem módulos cadastrados.
         </p>
+    </CardDeSecao>
+
+    <CardDeSecao
+        v-if="sistema.e_sistema"
+        titulo="O que pode ser ligado dentro dele"
+        descricao="Os subsistemas que informam que podem ser ligados aqui e todos os serviços."
+    >
+        <ul v-if="sistema.podemLigarAqui.length" class="space-y-1 text-sm">
+            <li v-for="s in sistema.podemLigarAqui" :key="s.id">
+                <Link :href="`/sistemas/${s.id}`" class="hover:text-primary">{{
+                    s.nome
+                }}</Link>
+                <span v-if="s.papeis.length" class="text-muted-foreground">
+                    ({{ s.papeis.join(', ') }})</span
+                >
+            </li>
+        </ul>
+        <p v-else class="text-sm text-muted-foreground">Nada ainda.</p>
     </CardDeSecao>
 
     <CardDeSecao titulo="Dados">

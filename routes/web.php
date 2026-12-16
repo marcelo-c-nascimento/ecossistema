@@ -31,10 +31,7 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
         Route::get('sistemas/novo', [Controllers\SistemasController::class, 'create'])->middleware('can:administrar')->name('sistemas.create');
         Route::get('sistemas/{sistema}', [Controllers\SistemasController::class, 'show'])->name('sistemas.show');
 
-        Route::get('tipos-de-empresa', [Controllers\TiposDeEmpresaController::class, 'index'])->name('tipos.index');
-        Route::get('tipos-de-empresa/novo', [Controllers\TiposDeEmpresaController::class, 'create'])->middleware('can:administrar')->name('tipos.create');
-        Route::get('tipos-de-empresa/{tipo}', [Controllers\TiposDeEmpresaController::class, 'show'])->name('tipos.show');
-        Route::get('tipos-de-empresa/{tipo}/areas/{area}', [Controllers\AreasDeAtuacaoController::class, 'show'])->name('areas.show');
+        Route::get('importacao', [Controllers\ImportacaoController::class, 'index'])->name('importacao');
 
         Route::get('servicos/{sistema:codigo}', Controllers\ServicosController::class)->name('servicos.show');
 
@@ -50,30 +47,26 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
 
             Route::post('empresas/{empresa}/sistemas', [Controllers\ContratacoesController::class, 'store'])->name('contratacoes.store');
             Route::put('empresas/{empresa}/sistemas/{contratacao}', [Controllers\ContratacoesController::class, 'update'])->name('contratacoes.update');
+            Route::put('empresas/{empresa}/sistemas/{contratacao}/ligado', [Controllers\ContratacoesController::class, 'ligar'])->name('contratacoes.ligar');
+            Route::put('empresas/{empresa}/sistemas/{contratacao}/modulos/{chave}', [Controllers\ContratacoesController::class, 'modulo'])->name('contratacoes.modulo');
+            Route::post('empresas/{empresa}/sistemas/{contratacao}/ativar', [Controllers\ContratacoesController::class, 'ativar'])->name('contratacoes.ativar');
+            Route::post('empresas/{empresa}/sistemas/{contratacao}/tentar-de-novo', [Controllers\ContratacoesController::class, 'tentarDeNovo'])->name('contratacoes.tentar');
             Route::delete('empresas/{empresa}/sistemas/{contratacao}', [Controllers\ContratacoesController::class, 'destroy'])->name('contratacoes.destroy');
             Route::put('empresas/{empresa}/sistemas/{contratacao}/dentro/{sistema}', [Controllers\ContratacoesController::class, 'ligarDentro'])->name('contratacoes.dentro');
-
-            Route::put('empresas/{empresa}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'salvarDaEmpresa'])->name('configuracao.empresa');
-            Route::delete('empresas/{empresa}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'limparDaEmpresa'])->name('configuracao.empresa.limpar');
 
             Route::post('sistemas', [Controllers\SistemasController::class, 'store'])->name('sistemas.store');
             Route::put('sistemas/{sistema}', [Controllers\SistemasController::class, 'update'])->name('sistemas.update');
             Route::delete('sistemas/{sistema}', [Controllers\SistemasController::class, 'destroy'])->name('sistemas.destroy');
-            Route::post('sistemas/{sistema}/itens', [Controllers\ItensConfiguraveisController::class, 'store'])->name('itens.store');
-            Route::put('sistemas/{sistema}/itens/{item}', [Controllers\ItensConfiguraveisController::class, 'update'])->name('itens.update');
-            Route::delete('sistemas/{sistema}/itens/{item}', [Controllers\ItensConfiguraveisController::class, 'destroy'])->name('itens.destroy');
+            Route::put('sistemas/{sistema}/conexao', [Controllers\SistemasController::class, 'salvarConexao'])->name('sistemas.conexao');
+            Route::post('sistemas/{sistema}/conexao/testar', [Controllers\SistemasController::class, 'testarConexao'])->middleware('throttle:20,1')->name('sistemas.conexao.testar');
+            Route::post('sistemas/{sistema}/modulos', [Controllers\SistemasController::class, 'salvarModulo'])->name('sistemas.modulos.store');
+            Route::post('sistemas/{sistema}/modulos/atualizar', [Controllers\SistemasController::class, 'atualizarModulos'])->middleware('throttle:20,1')->name('sistemas.modulos.atualizar');
+            Route::put('sistemas/{sistema}/modulos/{modulo}', [Controllers\SistemasController::class, 'salvarModulo'])->name('sistemas.modulos.update');
+            Route::delete('sistemas/{sistema}/modulos/{modulo}', [Controllers\SistemasController::class, 'excluirModulo'])->name('sistemas.modulos.destroy');
 
-            Route::post('tipos-de-empresa', [Controllers\TiposDeEmpresaController::class, 'store'])->name('tipos.store');
-            Route::put('tipos-de-empresa/{tipo}', [Controllers\TiposDeEmpresaController::class, 'update'])->name('tipos.update');
-            Route::delete('tipos-de-empresa/{tipo}', [Controllers\TiposDeEmpresaController::class, 'destroy'])->name('tipos.destroy');
-            Route::put('tipos-de-empresa/{tipo}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'salvarDoTipo'])->name('configuracao.tipo');
-            Route::delete('tipos-de-empresa/{tipo}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'limparDoTipo'])->name('configuracao.tipo.limpar');
-
-            Route::post('tipos-de-empresa/{tipo}/areas', [Controllers\AreasDeAtuacaoController::class, 'store'])->name('areas.store');
-            Route::put('tipos-de-empresa/{tipo}/areas/{area}', [Controllers\AreasDeAtuacaoController::class, 'update'])->name('areas.update');
-            Route::delete('tipos-de-empresa/{tipo}/areas/{area}', [Controllers\AreasDeAtuacaoController::class, 'destroy'])->name('areas.destroy');
-            Route::put('tipos-de-empresa/{tipo}/areas/{area}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'salvarDaArea'])->name('configuracao.area');
-            Route::delete('tipos-de-empresa/{tipo}/areas/{area}/configuracao/{item}', [Controllers\ConfiguracaoController::class, 'limparDaArea'])->name('configuracao.area.limpar');
+            Route::post('importacao/previa', [Controllers\ImportacaoController::class, 'previa'])->middleware('throttle:10,1')->name('importacao.previa');
+            Route::post('importacao/{importacao}/gravar', [Controllers\ImportacaoController::class, 'gravar'])->name('importacao.gravar');
+            Route::put('importacao/divergencias/{divergencia}/conferida', [Controllers\ImportacaoController::class, 'conferir'])->name('importacao.conferir');
 
             Route::get('usuarios', [Controllers\UsuariosController::class, 'index'])->name('usuarios.index');
             Route::get('usuarios/novo', [Controllers\UsuariosController::class, 'create'])->name('usuarios.create');

@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\EspecieDoItem;
 use App\Models\Contratacao;
-use App\Models\ItemConfiguravel;
+use App\Models\ModuloDoSistema;
 use App\Models\Sistema;
+use App\Support\Integracao\ClienteDoSistema;
+use App\Support\Integracao\FalhaNoSistema;
 use App\Support\Registros\Registros;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,9 +16,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Sistemas: o cadastro único. Cada item é Sistema, Subsistema e/ou Serviço, diz em quais
- * sistemas pode ser ligado e declara os itens configuráveis dele. A tela mostra as empresas que
- * o têm.
+ * Sistemas: o cadastro único. Cada item é Sistema, Subsistema e/ou Serviço. O Subsistema diz em
+ * quais sistemas pode ser ligado; o Serviço pode ser ligado em qualquer Sistema. Cada um tem a
+ * conexão com a API dele (endereço e segredo), os módulos que tem e as empresas que o têm.
  */
 class SistemasController extends Controller
 {
@@ -27,14 +28,15 @@ class SistemasController extends Controller
             ->selectRaw('sistema_id, count(distinct empresa_id) as total')->groupBy('sistema_id')->pluck('total', 'sistema_id');
 
         return Inertia::render('sistemas/Index', [
-            'sistemas' => Sistema::query()->with('ligaEm:id,nome')->withCount('itens')->orderBy('nome')->get()
+            'sistemas' => Sistema::query()->with('ligaEm:id,nome')->withCount('modulos')->orderBy('nome')->get()
                 ->map(fn (Sistema $s) => [
                     'id' => $s->id,
                     'nome' => $s->nome,
                     'codigo' => $s->codigo,
                     'papeis' => $s->papeis(),
-                    'ligaEm' => $s->ligaEm->pluck('nome'),
-                    'itens' => $s->itens_count,
+                    'ligaEm' => $s->soServico() ? ['Qualquer sistema'] : $s->ligaEm->pluck('nome')->all(),
+                    'modulos' => $s->modulos_count,
+                    'temApi' => $s->temApi(),
                     'empresas' => (int) ($empresas[$s->id] ?? 0),
                 ]),
         ]);
@@ -54,33 +56,64 @@ class SistemasController extends Controller
 
         Registros::registrar('sistema.criado', "Cadastrou {$sistema->nome} (".implode(', ', $sistema->papeis()).').', $sistema, ['codigo' => $sistema->codigo]);
 
-        return to_route('sistemas.show', $sistema)->with('toast', ['type' => 'success', 'message' => 'Cadastrado. Declare os itens configuráveis, se houver.']);
+        return to_route('sistemas.show', $sistema)->with('toast', ['type' => 'success', 'message' => 'Cadastrado. Preencha a conexão com o sistema e os módulos.']);
     }
 
     public function show(Sistema $sistema): Response
     {
-        $contratacoes = Contratacao::query()->with(['empresa.tipo:id,nome', 'dentroDe.sistema:id,nome'])
+        $contratacoes = Contratacao::query()->with(['empresa:id,nome,codigo,situacao', 'dentroDe.sistema:id,nome'])
             ->where('sistema_id', $sistema->id)->get()->sortBy(fn (Contratacao $c) => mb_strtolower($c->empresa->nome))->values();
+        $desligados = [];
+
+        foreach ($contratacoes as $c) {
+            foreach ($c->modulos as $chave => $ligado) {
+                if ($ligado === false) {
+                    $desligados[$chave] = ($desligados[$chave] ?? 0) + 1;
+                }
+            }
+        }
+
+        $estado = $sistema->estado ?? [];
 
         return Inertia::render('sistemas/Show', [
             'sistema' => [
-                ...$sistema->only(['id', 'nome', 'codigo', 'descricao', 'e_sistema', 'e_subsistema', 'e_servico']),
+                ...$sistema->only(['id', 'nome', 'codigo', 'descricao', 'e_sistema', 'e_subsistema', 'e_servico', 'endereco_da_api', 'pede_administrador']),
                 'papeis' => $sistema->papeis(),
+                'soServico' => $sistema->soServico(),
+                'temSegredo' => filled($sistema->segredo_da_api),
+                'estado' => $estado === [] ? null : [
+                    'versao' => $estado['versao'] ?? null,
+                    'servicos' => $estado['servicos'] ?? [],
+                    'subsistemas' => $estado['subsistemas'] ?? [],
+                    'caracteristicas' => $estado['caracteristicas'] ?? (object) [],
+                ],
+                'estadoLidoEm' => $sistema->estado_lido_em?->toIso8601String(),
                 'liga_em' => $sistema->ligaEm()->pluck('sistemas.id'),
                 'ligaEmNomes' => $sistema->ligaEm()->pluck('nome'),
-                'podemLigarAqui' => $sistema->podemLigarAqui()->get(['sistemas.id', 'nome'])->map(fn (Sistema $s) => ['id' => $s->id, 'nome' => $s->nome, 'papeis' => $s->papeis()]),
+                'podemLigarAqui' => $sistema->podemLigarAqui()->map(fn (Sistema $s) => ['id' => $s->id, 'nome' => $s->nome, 'papeis' => $s->papeis()])->values(),
             ],
             'opcoesDeOndeLigar' => $this->opcoesDeOndeLigar($sistema),
-            'itens' => $sistema->itens()->withCount('valores')->get()->map(fn (ItemConfiguravel $i) => [...$i->paraATela(), 'valores' => $i->valores_count]),
-            'especies' => array_map(fn (EspecieDoItem $e) => ['valor' => $e->value, 'rotulo' => $e->rotulo()], EspecieDoItem::cases()),
+            'modulos' => $sistema->modulos()->get()->map(fn (ModuloDoSistema $m) => [
+                'id' => $m->id,
+                'chave' => $m->chave,
+                'nome' => $m->nome,
+                'descricao' => $m->descricao,
+                'ordem' => $m->ordem,
+                'foraDoSistema' => $m->fora_do_sistema,
+                'desligadoEm' => $desligados[$m->chave] ?? 0,
+            ]),
             'empresas' => $contratacoes->map(fn (Contratacao $c) => [
                 'id' => $c->empresa->id,
+                'contratacao' => $c->id,
                 'nome' => $c->empresa->nome,
                 'codigo' => $c->empresa->codigo,
-                'tipo' => $c->empresa->tipo->nome,
-                'situacao' => $c->empresa->situacao->rotulo(),
+                'identificador' => $c->identificador,
+                'situacaoDaEmpresa' => $c->empresa->situacao->rotulo(),
                 'como' => $c->dentroDe ? 'Dentro de '.$c->dentroDe->sistema->nome : 'Contratado',
                 'ligado' => $c->ligado,
+                'ativacao' => $c->situacao_da_ativacao->value,
+                'ativacaoRotulo' => $c->situacao_da_ativacao->rotulo(),
+                'demonstracao' => $c->demonstracao,
             ]),
         ]);
     }
@@ -101,6 +134,137 @@ class SistemasController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => 'Salvo.']);
     }
 
+    /** O endereço e o segredo da API (o segredo em branco mantém o atual; nunca volta à tela). */
+    public function salvarConexao(Request $request, Sistema $sistema): RedirectResponse
+    {
+        $dados = $request->validate([
+            'endereco_da_api' => ['nullable', 'url:http,https', 'max:255'],
+            'segredo_da_api' => ['nullable', 'string', 'min:16', 'max:255'],
+            'pede_administrador' => ['required', 'boolean'],
+        ], [], ['endereco_da_api' => 'endereço da API', 'segredo_da_api' => 'segredo da API']);
+
+        $colunas = ['endereco_da_api' => $dados['endereco_da_api'] ?? null, 'pede_administrador' => (bool) $dados['pede_administrador']];
+
+        if (filled($dados['segredo_da_api'] ?? null)) {
+            $colunas['segredo_da_api'] = $dados['segredo_da_api'];
+        }
+
+        $sistema->update($colunas);
+        Registros::registrar('sistema.conexao_alterada', "Alterou a conexão com {$sistema->nome}".(isset($colunas['segredo_da_api']) ? ' (segredo novo)' : '').'.', $sistema, ['endereco' => $sistema->endereco_da_api]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => 'Conexão salva.']);
+    }
+
+    /** Testar a conexão: GET estado (guarda o que o sistema informou). */
+    public function testarConexao(Sistema $sistema): RedirectResponse
+    {
+        try {
+            $estado = ClienteDoSistema::para($sistema)->get('estado');
+        } catch (FalhaNoSistema $e) {
+            Registros::registrar('sistema.conexao_falhou', "Testou a conexão com {$sistema->nome}: {$e->getMessage()}", $sistema);
+
+            return back()->with('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+        }
+
+        $sistema->update(['estado' => $estado, 'estado_lido_em' => now()]);
+        $versao = is_string($estado['versao'] ?? null) ? " (versão {$estado['versao']})" : '';
+        Registros::registrar('sistema.conexao_testada', "Testou a conexão com {$sistema->nome}: respondeu{$versao}.", $sistema);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "{$sistema->nome} respondeu{$versao}."]);
+    }
+
+    /**
+     * Atualizar do sistema: lê os módulos que o sistema informa (GET estado), acrescenta os novos
+     * e atualiza nome e descrição. Nunca apaga: o módulo que o sistema não informou mais fica
+     * marcado como "fora do sistema" para a equipe decidir.
+     */
+    public function atualizarModulos(Sistema $sistema): RedirectResponse
+    {
+        try {
+            $estado = ClienteDoSistema::para($sistema)->get('estado');
+        } catch (FalhaNoSistema $e) {
+            return back()->with('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+        }
+
+        $informados = is_array($estado['modulos'] ?? null) ? $estado['modulos'] : [];
+        $chaves = [];
+        $novos = 0;
+        $ordem = (int) $sistema->modulos()->max('ordem');
+
+        foreach ($informados as $m) {
+            $chave = is_array($m) && is_string($m['chave'] ?? null) ? $m['chave'] : null;
+
+            if ($chave === null || ! preg_match('/^[a-z0-9_]{1,60}$/', $chave)) {
+                continue;
+            }
+
+            $chaves[] = $chave;
+            $modulo = ModuloDoSistema::query()->firstOrNew(['sistema_id' => $sistema->id, 'chave' => $chave]);
+            $novos += $modulo->exists ? 0 : 1;
+            $modulo->fill([
+                'nome' => mb_substr(is_string($m['nome'] ?? null) && $m['nome'] !== '' ? $m['nome'] : $chave, 0, 120),
+                'descricao' => is_string($m['descricao'] ?? null) ? $m['descricao'] : $modulo->descricao,
+                'fora_do_sistema' => false,
+                'ordem' => $modulo->exists ? $modulo->ordem : ($ordem += 10),
+            ])->save();
+        }
+
+        $fora = $sistema->modulos()->whereNotIn('chave', $chaves)->get();
+        $sistema->modulos()->whereNotIn('chave', $chaves)->update(['fora_do_sistema' => true]);
+        $sistema->update(['estado' => $estado, 'estado_lido_em' => now()]);
+
+        Registros::registrar('sistema.modulos_atualizados', "Atualizou os módulos de {$sistema->nome} pelo sistema: {$novos} novo(s), ".count($chaves).' informado(s), '.$fora->count().' fora do sistema.', $sistema, ['fora' => $fora->pluck('chave')->all()]);
+
+        $aviso = $fora->isNotEmpty()
+            ? ' Atenção: '.$fora->pluck('nome')->implode(', ').' não veio do sistema (ficou marcado; nada foi apagado).'
+            : '';
+
+        return back()->with('toast', ['type' => $fora->isNotEmpty() ? 'warning' : 'success', 'message' => "Módulos atualizados: {$novos} novo(s).{$aviso}"]);
+    }
+
+    public function salvarModulo(Request $request, Sistema $sistema, ?ModuloDoSistema $modulo = null): RedirectResponse
+    {
+        abort_if($modulo !== null && $modulo->sistema_id !== $sistema->id, 404);
+
+        $dados = $request->validate([
+            'chave' => [$modulo ? 'prohibited' : 'required', 'string', 'max:60', 'regex:/^[a-z][a-z0-9_]*$/', Rule::unique('modulos_do_sistema', 'chave')->where('sistema_id', $sistema->id)],
+            'nome' => ['required', 'string', 'max:120'],
+            'descricao' => ['nullable', 'string', 'max:500'],
+            'ordem' => ['nullable', 'integer', 'min:0', 'max:100000'],
+        ], ['chave.regex' => 'Use letras minúsculas sem acento, números e sublinhado (a chave que o sistema usa).', 'chave.prohibited' => 'A chave não muda.']);
+
+        if ($modulo === null) {
+            $modulo = $sistema->modulos()->create([...$dados, 'ordem' => $dados['ordem'] ?? ((int) $sistema->modulos()->max('ordem') + 10)]);
+            Registros::registrar('sistema.modulo_criado', "Cadastrou o módulo {$modulo->nome} em {$sistema->nome}.", $sistema, ['modulo' => $modulo->chave]);
+        } else {
+            $modulo->update([...$dados, 'ordem' => $dados['ordem'] ?? $modulo->ordem]);
+            Registros::registrar('sistema.modulo_alterado', "Alterou o módulo {$modulo->nome} em {$sistema->nome}.", $sistema, ['modulo' => $modulo->chave]);
+        }
+
+        return back()->with('toast', ['type' => 'success', 'message' => 'Módulo salvo.']);
+    }
+
+    public function excluirModulo(Sistema $sistema, ModuloDoSistema $modulo): RedirectResponse
+    {
+        abort_unless($modulo->sistema_id === $sistema->id, 404);
+
+        $nome = $modulo->nome;
+        $chave = $modulo->chave;
+        $modulo->delete();
+
+        // A chave sai também dos módulos desligados das empresas.
+        Contratacao::query()->where('sistema_id', $sistema->id)->whereRaw('jsonb_exists(modulos, ?)', [$chave])->get()
+            ->each(function (Contratacao $c) use ($chave) {
+                $modulos = $c->modulos;
+                unset($modulos[$chave]);
+                $c->update(['modulos' => $modulos]);
+            });
+
+        Registros::registrar('sistema.modulo_excluido', "Excluiu o módulo {$nome} de {$sistema->nome}.", $sistema, ['modulo' => $chave]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => "Módulo {$nome} excluído."]);
+    }
+
     public function destroy(Sistema $sistema): RedirectResponse
     {
         $empresas = Contratacao::query()->where('sistema_id', $sistema->id)->distinct()->count('empresa_id');
@@ -111,7 +275,7 @@ class SistemasController extends Controller
 
         $nome = $sistema->nome;
         $sistema->delete();
-        Registros::registrar('sistema.excluido', "Excluiu {$nome} (e os itens configuráveis dele).", null, ['codigo' => $sistema->codigo]);
+        Registros::registrar('sistema.excluido', "Excluiu {$nome} (e os módulos dele).", null, ['codigo' => $sistema->codigo]);
 
         return to_route('sistemas.index')->with('toast', ['type' => 'success', 'message' => "{$nome} excluído."]);
     }
@@ -147,16 +311,17 @@ class SistemasController extends Controller
 
         $dados['liga_em'] = array_values(array_unique(array_map('intval', $dados['liga_em'] ?? [])));
 
+        // Só Serviço: pode ser ligado em qualquer Sistema (não há onde escolher).
+        if (! $dados['e_subsistema']) {
+            $dados['liga_em'] = [];
+        }
+
         if ($sistema !== null && in_array($sistema->id, $dados['liga_em'], true)) {
             throw ValidationException::withMessages(['liga_em' => 'Um item não pode ser ligado dentro dele mesmo.']);
         }
 
-        if ($dados['liga_em'] !== [] && ! $dados['e_subsistema'] && ! $dados['e_servico']) {
-            throw ValidationException::withMessages(['liga_em' => 'Só Subsistema ou Serviço é ligado dentro de outro sistema.']);
-        }
-
-        if ($dados['liga_em'] === [] && ($dados['e_subsistema'] || $dados['e_servico'])) {
-            throw ValidationException::withMessages(['liga_em' => 'Escolha em quais sistemas este Subsistema ou Serviço pode ser ligado.']);
+        if ($dados['liga_em'] === [] && $dados['e_subsistema']) {
+            throw ValidationException::withMessages(['liga_em' => 'Escolha em quais sistemas este Subsistema pode ser ligado.']);
         }
 
         return $dados;
@@ -182,11 +347,14 @@ class SistemasController extends Controller
             throw ValidationException::withMessages(['e_subsistema' => 'Há empresas com este item ligado dentro de um sistema: tire das empresas antes de desmarcar.']);
         }
 
-        $tirados = array_diff($dentroDe, $dados['liga_em']);
+        // O Subsistema só roda onde diz; o Serviço roda em qualquer Sistema.
+        if ($dados['e_subsistema']) {
+            $tirados = array_diff($dentroDe, $dados['liga_em']);
 
-        if ($tirados !== []) {
-            $nomes = Sistema::query()->whereIn('id', $tirados)->pluck('nome')->implode(', ');
-            throw ValidationException::withMessages(['liga_em' => "Há empresas com este item ligado dentro de {$nomes}: tire das empresas antes."]);
+            if ($tirados !== []) {
+                $nomes = Sistema::query()->whereIn('id', $tirados)->pluck('nome')->implode(', ');
+                throw ValidationException::withMessages(['liga_em' => "Há empresas com este item ligado dentro de {$nomes}: tire das empresas antes."]);
+            }
         }
     }
 

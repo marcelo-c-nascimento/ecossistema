@@ -42,6 +42,8 @@ class HandleInertiaRequests extends Middleware
                 ? Sistema::query()->servicos()->orderBy('nome')->get(['codigo', 'nome'])
                 : [],
             'toast' => fn () => $this->toast($request),
+            // O resultado do envio a cada sistema (suspender, reativar, módulos, desligar).
+            'resultados' => fn () => $request->hasSession() ? $request->session()->get('resultados') : null,
         ];
     }
 

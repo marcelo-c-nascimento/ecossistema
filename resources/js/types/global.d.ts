@@ -1,5 +1,9 @@
 import type { Directive } from 'vue';
-import type { ServicoNoMenu, UsuarioLogado } from '@/types/ecossistema';
+import type {
+    ResultadoDoEnvio,
+    ServicoNoMenu,
+    UsuarioLogado,
+} from '@/types/ecossistema';
 import type { FlashToast } from '@/types/ui';
 
 // Extend ImportMeta interface for Vite...
@@ -23,6 +27,8 @@ declare module '@inertiajs/core' {
             /** As entradas do grupo "Serviços" do menu. */
             servicos: ServicoNoMenu[];
             toast: FlashToast | null;
+            /** O resultado do envio a cada sistema (suspender, reativar, módulos). */
+            resultados: ResultadoDoEnvio[] | null;
             [key: string]: unknown;
         };
     }

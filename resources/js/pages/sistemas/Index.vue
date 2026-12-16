@@ -19,7 +19,8 @@ const props = defineProps<{
         codigo: string;
         papeis: string[];
         ligaEm: string[];
-        itens: number;
+        modulos: number;
+        temApi: boolean;
         empresas: number;
     }[];
 }>();
@@ -33,7 +34,8 @@ const lista = useListaNaMemoria(() => props.sistemas, {
     valores: {
         nome: (s) => s.nome,
         papeis: (s) => s.papeis.join(', '),
-        itens: (s) => s.itens,
+        modulos: (s) => s.modulos,
+        api: (s) => (s.temApi ? 1 : 0),
         empresas: (s) => s.empresas,
     },
 });
@@ -44,11 +46,13 @@ const lista = useListaNaMemoria(() => props.sistemas, {
     <CabecalhoDaPagina
         sobretitulo="Ecossistema MarkCel"
         titulo="Sistemas"
-        descricao="O cadastro único de sistemas, subsistemas e serviços da MarkCel. Abra um item para ver as empresas que o têm e os itens configuráveis dele."
+        descricao="O cadastro único de sistemas, subsistemas e serviços da MarkCel. Abra um item para ver as empresas que o têm, a conexão com a API e os módulos."
     >
         <template v-if="administrador" #acoes>
             <Button as-child
-                ><Link href="/sistemas/novo"><Plus /> Novo sistema</Link></Button
+                ><Link href="/sistemas/novo"
+                    ><Plus /> Novo sistema</Link
+                ></Button
             >
         </template>
     </CabecalhoDaPagina>
@@ -64,8 +68,11 @@ const lista = useListaNaMemoria(() => props.sistemas, {
                             >Marcado como</TituloDaColuna
                         >
                         <th>Pode ser ligado em</th>
-                        <TituloDaColuna coluna="itens" :lista="lista.controle"
-                            >Itens configuráveis</TituloDaColuna
+                        <TituloDaColuna coluna="modulos" :lista="lista.controle"
+                            >Módulos</TituloDaColuna
+                        >
+                        <TituloDaColuna coluna="api" :lista="lista.controle"
+                            >API</TituloDaColuna
                         >
                         <TituloDaColuna
                             coluna="empresas"
@@ -104,7 +111,20 @@ const lista = useListaNaMemoria(() => props.sistemas, {
                         <td class="text-muted-foreground">
                             {{ s.ligaEm.length ? s.ligaEm.join(', ') : '—' }}
                         </td>
-                        <td class="tabular-nums">{{ s.itens }}</td>
+                        <td class="tabular-nums">{{ s.modulos }}</td>
+                        <td>
+                            <Badge
+                                v-if="
+                                    s.papeis.includes('Sistema') ||
+                                    s.papeis.includes('Subsistema')
+                                "
+                                :variant="s.temApi ? 'success' : 'secondary'"
+                                >{{
+                                    s.temApi ? 'Configurada' : 'Sem conexão'
+                                }}</Badge
+                            >
+                            <span v-else class="text-muted-foreground">—</span>
+                        </td>
                         <td class="tabular-nums">{{ s.empresas }}</td>
                     </tr>
                 </tbody>

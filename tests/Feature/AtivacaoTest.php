@@ -1,0 +1,292 @@
+<?php
+
+use App\Enums\SituacaoDaAtivacao;
+use App\Models\Ativacao;
+use App\Models\Contratacao;
+use App\Models\Empresa;
+use App\Models\Registro;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+
+beforeEach(function () {
+    configurarApis();
+    Sleep::fake();
+});
+
+/** A assinatura que o sistema confere, refeita a partir do pedido. */
+function assinaturaConfere(Request $r, string $segredo): bool
+{
+    $timestamp = $r->header('X-Ecossistema-Timestamp')[0] ?? '';
+
+    return ($r->header('X-Ecossistema-Assinatura')[0] ?? '') === 'sha256='.hash_hmac('sha256', $timestamp.'.'.$r->body(), $segredo);
+}
+
+/**
+ * Uma empresa com o Encorpus (e, se pedido, o Conectus dentro dele).
+ *
+ * @return array{0: Empresa, 1: Contratacao, 2: Contratacao|null}
+ */
+function empresaComEncorpus(bool $encorpusAtivado = false, bool $comConectus = false): array
+{
+    $empresa = Empresa::factory()->create(['nome' => 'Clínica Alfa']);
+    $encorpus = Contratacao::query()->create([
+        'empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('encorpus')->id, 'identificador' => 'alfa', 'ligado' => true,
+        'situacao_da_ativacao' => $encorpusAtivado ? SituacaoDaAtivacao::Ativada : SituacaoDaAtivacao::NaoAtivada,
+    ]);
+    $conectus = $comConectus ? Contratacao::query()->create([
+        'empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('conectus')->id, 'dentro_de_id' => $encorpus->id,
+        'identificador' => 'alfa-cnx', 'ligado' => true,
+    ]) : null;
+
+    return [$empresa, $encorpus, $conectus];
+}
+
+/**
+ * Os caminhos que falham nos sistemas de mentira (mudam no meio do teste, sem registrar outro fake).
+ *
+ * @param  list<string>  $caminhos
+ */
+function falharCaminhos(array $caminhos): void
+{
+    $GLOBALS['caminhosQueFalham'] = $caminhos;
+}
+
+/**
+ * O Encorpus e o Conectus de mentira: respondem como o contrato. $falhar é o caminho que falha.
+ *
+ * @param  list<string>  $falhar
+ */
+function sistemasDeMentira(array $falhar = []): void
+{
+    $consultas = 0;
+    falharCaminhos($falhar);
+
+    Http::fake(function (Request $r) use (&$consultas) {
+        $caminho = parse_url($r->url(), PHP_URL_PATH);
+        $chave = $r->method().' '.$caminho;
+
+        foreach ($GLOBALS['caminhosQueFalham'] as $f) {
+            if ($chave === $f) {
+                return Http::response(['mensagem' => 'O sistema caiu.'], 500);
+            }
+        }
+
+        return match (true) {
+            $chave === 'PUT /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => 'em_criacao']), 201),
+            $chave === 'GET /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa'])),
+            $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa')),
+            $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus' => Http::response([
+                'ligacao' => ['sistema' => 'encorpus', 'identificador_externo' => 'alfa', 'ativa' => true, 'principal' => true],
+                'credenciais' => $r->data()['gerar_credenciais'] ?? false ? ['token' => 'cnx_token_secreto_123', 'segredo_dos_avisos' => 'whsec_segredo_secreto_456'] : null,
+            ]),
+            $chave === 'PUT /ecossistema/v1/empresas/alfa/conectus' => Http::response(empresaDaApi('alfa', 'Clínica Alfa')),
+            $chave === 'POST /ecossistema/v1/empresas/alfa/conectus/testar' => Http::response(['ok' => true, 'mensagem' => 'Conectou.']),
+            $chave === 'POST /ecossistema/v1/empresas/alfa/conectus/sincronizar' => Http::response(['ok' => true]),
+            $r->method() === 'DELETE' => Http::response([], 200),
+            default => Http::response(['mensagem' => "Rota de teste desconhecida: {$chave}"], 404),
+        };
+    });
+}
+
+it('activates a main system in one step: creates, waits for the creation and checks, signing every call', function () {
+    [$empresa, $encorpus] = empresaComEncorpus();
+    sistemasDeMentira();
+    $admin = administrador();
+
+    // O Encorpus pede o primeiro administrador.
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", ['identificador' => 'alfa'])
+        ->assertSessionHasErrors('administrador.nome');
+    Http::assertNothingSent();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", [
+        'identificador' => 'alfa', 'demonstracao' => true, 'administrador' => ['nome' => 'Pessoa Adm', 'email' => 'adm@alfa.test'],
+    ])->assertSessionHasNoErrors();
+
+    $encorpus->refresh();
+    $ativacao = Ativacao::query()->where('contratacao_id', $encorpus->id)->latest('id')->firstOrFail();
+
+    expect($encorpus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($encorpus->demonstracao)->toBeTrue()
+        ->and($ativacao->situacao)->toBe('feita')
+        ->and(collect($ativacao->passos)->pluck('situacao', 'chave')->all())->toBe(['empresa' => 'feito', 'espera' => 'feito', 'teste' => 'feito'])
+        ->and(Registro::query()->where('acao', 'ativacao.passo_feito')->count())->toBe(3)
+        ->and(Registro::query()->where('acao', 'ativacao.feita')->exists())->toBeTrue();
+
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT'
+        && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa'
+        && $r['codigo'] === $empresa->codigo && $r['nome'] === 'Clínica Alfa' && $r['situacao'] === 'ativa'
+        && $r['demonstracao'] === true && $r['administrador'] === ['nome' => 'Pessoa Adm', 'email' => 'adm@alfa.test']
+        && assinaturaConfere($r, 'segredo-do-encorpus-0123456789'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'GET' && assinaturaConfere($r, 'segredo-do-encorpus-0123456789'));
+    Http::assertNotSent(fn (Request $r) => ! assinaturaConfere($r, 'segredo-do-encorpus-0123456789'));
+
+    // Depois da ativação, a tela mostra os passos e o identificador para ler.
+    $this->actingAs($admin)->get("/empresas/{$empresa->id}")->assertInertia(fn ($p) => $p
+        ->where('sistemas.0.situacao', 'ativada')->where('sistemas.0.antesDaAtivacao', false)
+        ->where('sistemas.0.ativacao.passos.1.chave', 'espera'));
+});
+
+it('activates Conectus inside Encorpus: links, keeps the credentials encrypted, saves the connection, tests and syncs', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    sistemasDeMentira();
+    $admin = administrador();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])
+        ->assertSessionHasNoErrors();
+
+    $conectus->refresh();
+    expect($conectus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($conectus->credenciais)->toBe(['token' => 'cnx_token_secreto_123', 'segredo_dos_avisos' => 'whsec_segredo_secreto_456'])
+        ->and(collect(Ativacao::query()->where('contratacao_id', $conectus->id)->firstOrFail()->passos)->pluck('situacao')->unique()->all())->toBe(['feito']);
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus')
+        && $r['identificador_externo'] === 'alfa' && $r['gerar_credenciais'] === true && $r['unidade_padrao'] === 'principal'
+        && $r['enderecos'] === ['avisos' => 'https://alfa.exemplo.test/conectus/avisos', 'dominios' => ['https://alfa.exemplo.test']]
+        && assinaturaConfere($r, 'segredo-do-conectus-0123456789'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus'
+        && $r['url'] === 'http://conectus.test' && $r['token'] === 'cnx_token_secreto_123' && $r['empresa'] === 'alfa-cnx' && $r['unidade'] === 'principal');
+
+    // As credenciais nunca vão à tela, aos registros nem ficam abertas no banco.
+    $tela = $this->actingAs($admin)->get("/empresas/{$empresa->id}")->getContent();
+    expect($tela)->not->toContain('cnx_token_secreto_123')->not->toContain('whsec_segredo_secreto_456')
+        ->and(Registro::query()->get()->toJson())->not->toContain('cnx_token_secreto_123')->not->toContain('whsec_segredo')
+        ->and((string) DB::table('contratacoes')->where('id', $conectus->id)->value('credenciais'))->not->toContain('cnx_token');
+});
+
+it('undoes in reverse order what the activation did when a step fails in the middle, then tries again', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    sistemasDeMentira(['POST /ecossistema/v1/empresas/alfa/conectus/testar']);
+    $admin = administrador();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
+
+    $conectus->refresh();
+    $passos = collect(Ativacao::query()->where('contratacao_id', $conectus->id)->latest('id')->firstOrFail()->passos)->keyBy('chave');
+    expect($conectus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Falhou)
+        ->and($conectus->credenciais)->toBeNull()
+        ->and($passos->map->situacao->all())->toBe(['empresa' => 'desfeito', 'ligacao' => 'desfeito', 'conexao' => 'desfeito', 'teste' => 'falhou', 'sincronizar' => 'pendente'])
+        ->and($passos['teste']['mensagem'])->toBe('Encorpus: O sistema caiu.');
+
+    $deletes = collect(Http::recorded())->map(fn ($par) => $par[0])->filter(fn (Request $r) => $r->method() === 'DELETE')->map(fn (Request $r) => $r->url())->values()->all();
+    expect($deletes)->toBe([
+        'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus',
+        'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus',
+        'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx',
+    ]);
+
+    // Tentar de novo: recomeça do primeiro passo.
+    falharCaminhos([]);
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/tentar-de-novo")->assertSessionHasNoErrors();
+
+    expect($conectus->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and(Ativacao::query()->where('contratacao_id', $conectus->id)->count())->toBe(2)
+        ->and(Registro::query()->where('acao', 'ativacao.passo_desfeito')->count())->toBe(3)
+        ->and(Registro::query()->where('acao', 'ativacao.tentar_de_novo')->exists())->toBeTrue();
+});
+
+it('refuses to activate without the API, before the host is activated, or twice', function () {
+    [$empresa, $encorpus, $conectus] = empresaComEncorpus(comConectus: true);
+    Http::fake();
+    $admin = administrador();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasErrors('ativar');
+
+    sistemaDaCarga('encorpus')->update(['segredo_da_api' => null]);
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", ['identificador' => 'alfa', 'administrador' => ['nome' => 'A', 'email' => 'a@a.test']])
+        ->assertSessionHasErrors('ativar');
+
+    $encorpus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", ['identificador' => 'alfa'])->assertSessionHasErrors('ativar');
+    Http::assertNothingSent();
+});
+
+it('switches on a service inside an activated system by sending the new services map', function () {
+    [$empresa, $encorpus] = empresaComEncorpus(encorpusAtivado: true);
+    sistemasDeMentira();
+
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/dentro/".sistemaDaCarga('suporte')->id, ['ligado' => true])
+        ->assertSessionHasNoErrors();
+
+    $suporte = Contratacao::query()->where('dentro_de_id', $encorpus->id)->firstOrFail();
+    expect($suporte->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada);
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['suporte' => true]);
+
+    // Desligar o serviço manda o mapa sem ele.
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/dentro/".sistemaDaCarga('suporte')->id, ['ligado' => false]);
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['suporte' => false]);
+});
+
+it('sends the suspension and the reactivation to every activated system and shows the result per system', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    sistemasDeMentira();
+    $admin = administrador();
+
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/suspender", ['motivo' => 'Falta de pagamento'])
+        ->assertSessionHas('resultados', fn ($r) => count($r) === 2 && collect($r)->every(fn ($x) => $x['ok']));
+
+    Http::assertSent(fn (Request $r) => $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa' && $r['situacao'] === 'suspensa' && $r['motivo_da_suspensao'] === 'Falta de pagamento');
+    Http::assertSent(fn (Request $r) => $r->url() === 'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx' && $r['situacao'] === 'suspensa');
+
+    // Um sistema fora do ar: a empresa reativa aqui e a tela diz qual sistema não recebeu.
+    falharCaminhos(['PUT /api/ecossistema/v1/empresas/alfa-cnx']);
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/reativar")
+        ->assertSessionHas('toast.type', 'warning')
+        ->assertSessionHas('resultados', fn ($r) => collect($r)->where('ok', false)->count() === 1);
+    expect($conectus->fresh()->erro_no_envio)->toContain('O sistema caiu.');
+    Http::assertSent(fn (Request $r) => $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa' && $r['situacao'] === 'ativa');
+});
+
+it('switching off an activated subsystem deactivates the link on both sides without deleting anything', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    sistemasDeMentira();
+
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ligado", ['ligado' => false])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus') && $r['ativa'] === false && $r['gerar_credenciais'] === false);
+    Http::assertSent(fn (Request $r) => $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus' && $r['ativa'] === false);
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
+});
+
+it('sends a module change of an activated contract to the system', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    sistemasDeMentira();
+
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$conectus->id}/modulos/cupons", ['ligado' => false])
+        ->assertSessionHas('toast.type', 'success');
+
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx'
+        && $r['modulos']['cupons'] === false && $r['modulos']['catalogo'] === true);
+    expect(Registro::query()->where('acao', 'integracao.enviado')->exists())->toBeTrue();
+});
+
+it('lets an activation that stopped in the middle be tried again only after 15 minutes', function () {
+    [$empresa, $encorpus] = empresaComEncorpus(encorpusAtivado: true);
+    sistemasDeMentira();
+    $suporte = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('suporte')->id, 'dentro_de_id' => $encorpus->id, 'ligado' => true, 'situacao_da_ativacao' => SituacaoDaAtivacao::EmAndamento]);
+    $parada = Ativacao::query()->create(['contratacao_id' => $suporte->id, 'situacao' => 'em_andamento', 'passos' => []]);
+    $admin = administrador();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$suporte->id}/tentar-de-novo")->assertSessionHasErrors('ativar');
+
+    $this->travel(16)->minutes();
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$suporte->id}/tentar-de-novo")->assertSessionHasNoErrors();
+
+    expect($parada->fresh()->situacao)->toBe('falhou')
+        ->and($suporte->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada);
+});
+
+it('sends the services map when a service linked the old way changes inside an activated system', function () {
+    [$empresa, $encorpus] = empresaComEncorpus(encorpusAtivado: true);
+    sistemasDeMentira();
+    $enfeites = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('enfeites')->id, 'dentro_de_id' => $encorpus->id, 'ligado' => false, 'situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+
+    $this->actingAs(administrador())->put("/empresas/{$empresa->id}/sistemas/{$enfeites->id}/ligado", ['ligado' => true])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa') && $r['servicos'] === ['enfeites' => true]);
+    expect($enfeites->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada);
+});

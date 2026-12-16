@@ -48,13 +48,13 @@ it('lets the support role look but not change anything', function () {
 
     $this->actingAs($suporte)->get('/empresas')->assertOk();
     $this->actingAs($suporte)->get('/sistemas')->assertOk();
-    $this->actingAs($suporte)->get('/tipos-de-empresa')->assertOk();
+    $this->actingAs($suporte)->get('/importacao')->assertOk();
     $this->actingAs($suporte)->get('/registros')->assertOk();
 
     $this->actingAs($suporte)->get('/usuarios')->assertForbidden();
     $this->actingAs($suporte)->get('/empresas/nova')->assertForbidden();
     $this->actingAs($suporte)->post('/sistemas', ['nome' => 'X', 'codigo' => 'x', 'e_sistema' => true, 'e_subsistema' => false, 'e_servico' => false])->assertForbidden();
-    $this->actingAs($suporte)->post('/tipos-de-empresa', ['nome' => 'X', 'codigo' => 'x'])->assertForbidden();
+    $this->actingAs($suporte)->post('/importacao/previa')->assertForbidden();
 });
 
 it('shares the user and the services menu with the screens', function () {

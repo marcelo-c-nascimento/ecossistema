@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Support\Integracao;
+
+use App\Enums\SituacaoDaEmpresa;
+use App\Models\Contratacao;
+use App\Models\Empresa;
+use App\Models\Sistema;
+use App\Support\Registros\Registros;
+use Illuminate\Support\Arr;
+use Throwable;
+
+/**
+ * As chamadas do contrato da Etapa 2 a partir de uma contratação: o corpo da empresa (PUT
+ * empresas/{identificador}), a ligação do subsistema, a conexão no hospedeiro e o envio do que
+ * mudou (módulos, serviços, situação) para uma contratação já ativada.
+ */
+class Provisionamento
+{
+    /**
+     * O corpo do PUT empresas/{identificador} no sistema da contratação (sistema principal ou
+     * subsistema). O serviço não tem corpo próprio: vai no mapa do hospedeiro.
+     *
+     * @param  array{nome?: string, email?: string}|null  $administrador
+     * @return array<string, mixed>
+     */
+    public static function corpoDaEmpresa(Contratacao $contratacao, ?array $administrador = null): array
+    {
+        $empresa = $contratacao->empresa;
+        $principal = $contratacao->dentro_de_id === null ? $contratacao : $contratacao->dentroDe;
+        $suspensa = $empresa->situacao === SituacaoDaEmpresa::Suspensa;
+        // O sistema principal desligado fica suspenso nele (nada é apagado).
+        $desligado = $contratacao->dentro_de_id === null && ! $contratacao->ligado;
+
+        $corpo = [
+            'codigo' => $empresa->codigo,
+            'nome' => $empresa->nome,
+            'situacao' => $suspensa || $desligado ? 'suspensa' : 'ativa',
+            'motivo_da_suspensao' => $suspensa ? $empresa->motivo_da_suspensao : ($desligado ? 'Sistema desligado no Ecossistema.' : null),
+            'modulos' => $contratacao->mapaDeModulos(),
+            'demonstracao' => $contratacao->demonstracao,
+            'servicos' => $principal !== null ? self::mapaDeServicos($principal) : [],
+        ];
+
+        if ($administrador !== null && filled($administrador['nome'] ?? null) && filled($administrador['email'] ?? null)) {
+            $corpo['administrador'] = Arr::only($administrador, ['nome', 'email']);
+        }
+
+        return $corpo;
+    }
+
+    /**
+     * Os serviços dentro de um sistema contratado: ligado e ativado (ou ligado do jeito antigo) =
+     * true. O serviço ausente no mapa fica desligado no sistema.
+     *
+     * @return array<string, bool>
+     */
+    public static function mapaDeServicos(Contratacao $principal): array
+    {
+        $mapa = [];
+
+        foreach ($principal->dentro()->with('sistema')->get() as $dentro) {
+            if ($dentro->eServico()) {
+                $mapa[$dentro->sistema->codigo] = $dentro->ligado;
+            }
+        }
+
+        ksort($mapa);
+
+        return $mapa;
+    }
+
+    /**
+     * Manda o estado atual de uma contratação já ativada ao sistema e registra o resultado
+     * (módulos, serviços, situação, desligar e religar). Nunca apaga nada no sistema.
+     *
+     * @return array{ok: bool, sistema: string, mensagem: string}
+     */
+    public static function enviar(Contratacao $contratacao, string $motivo): array
+    {
+        $contratacao->loadMissing(['sistema', 'empresa', 'dentroDe.sistema']);
+        $nome = $contratacao->sistema->nome;
+        $empresa = $contratacao->empresa;
+
+        try {
+            if ($contratacao->eServico()) {
+                $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Serviço sem sistema.');
+                ClienteDoSistema::para($hospedeiro->sistema)->put('empresas/'.$hospedeiro->identificador, self::corpoDaEmpresa($hospedeiro));
+                $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
+            } elseif ($contratacao->eSubsistema()) {
+                $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Subsistema sem sistema.');
+                $cliente = ClienteDoSistema::para($contratacao->sistema);
+                $cliente->put('empresas/'.$contratacao->identificador, self::corpoDaEmpresa($contratacao));
+                $ativa = $contratacao->ligado && $hospedeiro->ligado;
+                $cliente->put("empresas/{$contratacao->identificador}/ligacoes/{$hospedeiro->sistema->codigo}", [
+                    'identificador_externo' => $hospedeiro->identificador,
+                    'ativa' => $ativa,
+                    'principal' => true,
+                    'gerar_credenciais' => false,
+                ]);
+                ClienteDoSistema::para($hospedeiro->sistema)->put("empresas/{$hospedeiro->identificador}/{$contratacao->sistema->codigo}", [
+                    'ativa' => $ativa,
+                    'url' => $cliente->enderecoDoSistema(),
+                    'empresa' => $contratacao->identificador,
+                    'unidade' => 'principal',
+                ]);
+                $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
+            } else {
+                ClienteDoSistema::para($contratacao->sistema)->put('empresas/'.$contratacao->identificador, self::corpoDaEmpresa($contratacao));
+            }
+        } catch (Throwable $e) {
+            $mensagem = $e instanceof FalhaNoSistema ? $e->getMessage() : 'Erro inesperado ao falar com o sistema.';
+            $contratacao->update(['erro_no_envio' => $mensagem]);
+            Registros::registrar('integracao.envio_falhou', "Não conseguiu mandar a {$nome} de {$empresa->nome} ({$motivo}): {$mensagem}", $empresa, ['contratacao' => $contratacao->id, 'motivo' => $motivo]);
+
+            return ['ok' => false, 'sistema' => $nome, 'mensagem' => $mensagem];
+        }
+
+        $contratacao->update(['enviada_em' => now(), 'erro_no_envio' => null]);
+        Registros::registrar('integracao.enviado', "Mandou a {$nome} de {$empresa->nome} ({$motivo}).", $empresa, ['contratacao' => $contratacao->id, 'motivo' => $motivo]);
+
+        return ['ok' => true, 'sistema' => $nome, 'mensagem' => 'Recebido.'];
+    }
+
+    /**
+     * Manda a situação da empresa (suspensa ou ativa) a cada sistema e subsistema ativado.
+     *
+     * @return list<array{ok: bool, sistema: string, mensagem: string}>
+     */
+    public static function enviarSituacao(Empresa $empresa, string $motivo): array
+    {
+        $resultados = [];
+        $contratacoes = Contratacao::query()->with(['sistema', 'empresa', 'dentroDe.sistema'])
+            ->where('empresa_id', $empresa->id)->orderByRaw('dentro_de_id nulls first')->orderBy('id')->get();
+
+        foreach ($contratacoes as $c) {
+            if ($c->ativada() && ! $c->eServico()) {
+                $resultados[] = self::enviar($c, $motivo);
+            }
+        }
+
+        return $resultados;
+    }
+
+    /** O endereço principal da empresa num sistema (o que ele devolve em enderecos.principal). */
+    public static function enderecoPrincipal(Sistema $sistema, string $identificador): string
+    {
+        $empresa = ClienteDoSistema::para($sistema)->get('empresas/'.$identificador);
+        $principal = $empresa['enderecos']['principal'] ?? null;
+
+        if (! is_string($principal) || $principal === '') {
+            throw new FalhaNoSistema("{$sistema->nome} não informou o endereço principal da empresa {$identificador}.");
+        }
+
+        return rtrim($principal, '/');
+    }
+}

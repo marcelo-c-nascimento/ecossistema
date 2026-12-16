@@ -41,12 +41,12 @@ const caixas = [
     {
         campo: 'e_subsistema',
         rotulo: 'Subsistema',
-        texto: 'Produto que roda dentro de outro sistema, com telas próprias para a empresa.',
+        texto: 'Produto que roda dentro de outro sistema, com telas próprias para a empresa. Diz em quais sistemas pode ser ligado.',
     },
     {
         campo: 'e_servico',
         rotulo: 'Serviço',
-        texto: 'Aparece dentro dos sistemas, mas é configurado ou atendido pela MarkCel por fora. Ganha uma entrada no grupo "Serviços" do menu.',
+        texto: 'Aparece dentro dos sistemas, mas é configurado ou atendido pela MarkCel por fora. Pode ser ligado em qualquer Sistema. Ganha uma entrada no grupo "Serviços" do menu.',
     },
 ] as const;
 
@@ -132,10 +132,14 @@ function salvar(): void {
             />
         </fieldset>
 
-        <fieldset
-            v-if="form.e_subsistema || form.e_servico"
-            class="grid gap-2"
+        <p
+            v-if="form.e_servico && !form.e_subsistema"
+            class="text-sm text-muted-foreground"
         >
+            Como Serviço, pode ser ligado em qualquer item marcado como Sistema.
+        </p>
+
+        <fieldset v-if="form.e_subsistema" class="grid gap-2">
             <legend class="mb-1 text-sm font-medium">
                 Em quais sistemas pode ser ligado
             </legend>

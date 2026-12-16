@@ -1,77 +1,102 @@
 <?php
 
+use App\Enums\SituacaoDaAtivacao;
 use App\Enums\SituacaoDaEmpresa;
 use App\Models\Contratacao;
 use App\Models\Empresa;
 use App\Models\GrupoDeEmpresas;
 use App\Models\Registro;
-use App\Models\Sistema;
-use App\Models\TipoDeEmpresa;
-
-function codigoDe(string $codigo): Sistema
-{
-    return Sistema::query()->where('codigo', $codigo)->firstOrFail();
-}
+use App\Support\Cadastros\Identificador;
 
 /** @return array<string, mixed> */
 function dadosDaEmpresa(array $mais = []): array
 {
-    $tipo = TipoDeEmpresa::query()->where('codigo', 'clinica')->firstOrFail();
-
     return [
-        'codigo' => 'empresa-alfa', 'nome' => 'Empresa Alfa', 'razao_social' => 'Empresa Alfa Ltda',
+        'nome' => 'Empresa Alfa', 'razao_social' => 'Empresa Alfa Ltda',
         'documento' => '00.000.000/0001-00', 'email' => 'contato@alfa.test', 'telefone' => '(41) 3333-4444',
-        'cidade' => 'Cidade', 'uf' => 'pr', 'tipo_de_empresa_id' => $tipo->id,
-        'areas' => $tipo->areas()->pluck('id')->take(2)->all(), 'grupo' => 'Grupo Alfa',
+        'cidade' => 'Cidade', 'uf' => 'pr', 'grupo' => 'Grupo Alfa',
         ...$mais,
     ];
 }
 
-it('registers a company with code, type, areas and a new group, and records it', function () {
+it('registers a company with the next 4-digit code, a new group, and records it', function () {
     $admin = administrador();
+    Empresa::factory()->create(['codigo' => '0007']);
 
-    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa())->assertRedirect();
+    $this->actingAs($admin)->get('/empresas/nova')->assertInertia(fn ($p) => $p->component('empresas/Form')->where('proximoCodigo', '0008'));
+    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa(['codigo' => 'ignorado']))->assertRedirect();
 
-    $empresa = Empresa::query()->where('codigo', 'empresa-alfa')->firstOrFail();
-    expect($empresa->uf)->toBe('PR')
+    $empresa = Empresa::query()->where('nome', 'Empresa Alfa')->firstOrFail();
+    expect($empresa->codigo)->toBe('0008')
+        ->and($empresa->uf)->toBe('PR')
         ->and($empresa->grupo?->nome)->toBe('Grupo Alfa')
-        ->and($empresa->areas()->count())->toBe(2)
-        ->and($empresa->areas()->wherePivot('principal', true)->count())->toBe(1)
         ->and(Registro::query()->where('acao', 'empresa.criada')->where('alvo_id', $empresa->id)->exists())->toBeTrue();
-});
 
-it('refuses a repeated code, an invalid code and areas of another type', function () {
-    $admin = administrador();
-    Empresa::factory()->create(['codigo' => 'empresa-alfa']);
-    $loja = TipoDeEmpresa::query()->where('codigo', 'loja')->firstOrFail();
-
-    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa())->assertSessionHasErrors('codigo');
-    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa(['codigo' => 'Com Espaço']))->assertSessionHasErrors('codigo');
-    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa(['codigo' => 'outra', 'tipo_de_empresa_id' => $loja->id]))->assertSessionHasErrors('areas');
+    $this->actingAs($admin)->post('/empresas', dadosDaEmpresa(['nome' => 'Empresa Beta']))->assertRedirect();
+    expect(Empresa::query()->where('nome', 'Empresa Beta')->value('codigo'))->toBe('0009');
 });
 
 it('never changes the code after the company is created', function () {
     $admin = administrador();
     $this->actingAs($admin)->post('/empresas', dadosDaEmpresa());
-    $empresa = Empresa::query()->where('codigo', 'empresa-alfa')->firstOrFail();
+    $empresa = Empresa::query()->where('nome', 'Empresa Alfa')->firstOrFail();
+    $codigo = $empresa->codigo;
 
-    $this->actingAs($admin)->put("/empresas/{$empresa->id}", dadosDaEmpresa(['codigo' => 'mudou', 'nome' => 'Alfa Nova', 'grupo' => '']))->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}", dadosDaEmpresa(['codigo' => '9999', 'nome' => 'Alfa Nova', 'grupo' => '']))->assertSessionHasNoErrors();
 
-    expect($empresa->fresh()->codigo)->toBe('empresa-alfa')
+    expect($empresa->fresh()->codigo)->toBe($codigo)
         ->and($empresa->fresh()->nome)->toBe('Alfa Nova')
         ->and($empresa->fresh()->grupo_id)->toBeNull()
         ->and(GrupoDeEmpresas::query()->where('nome', 'Grupo Alfa')->exists())->toBeTrue();
 });
 
-it('contracts a system and switches subsystems and services inside it, only recording the choice', function () {
+it('suggests the identifier in each system from the company name, unique per system', function () {
+    expect(Identificador::doNome('Clínica São José & Filhos'))->toBe('clinica-sao-jose-filhos')
+        ->and(Identificador::doNome('123 Studio'))->toBe('empresa-123-studio')
+        ->and(strlen(Identificador::doNome(str_repeat('Nome muito comprido ', 10))))->toBeLessThanOrEqual(40);
+
+    $admin = administrador();
+    $a = Empresa::factory()->create(['nome' => 'Espaço Vida']);
+    $b = Empresa::factory()->create(['nome' => 'Espaco Vida']);
+    $encorpus = sistemaDaCarga('encorpus');
+
+    $this->actingAs($admin)->post("/empresas/{$a->id}/sistemas", ['sistema_id' => $encorpus->id])->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post("/empresas/{$b->id}/sistemas", ['sistema_id' => $encorpus->id])->assertSessionHasNoErrors();
+
+    expect(Contratacao::query()->where('empresa_id', $a->id)->value('identificador'))->toBe('espaco-vida')
+        ->and(Contratacao::query()->where('empresa_id', $b->id)->value('identificador'))->toBe('espaco-vida-2');
+});
+
+it('edits the identifier and the demonstration only before the activation, with the Encorpus slug format', function () {
+    $admin = administrador();
+    $empresa = Empresa::factory()->create(['nome' => 'Empresa Gama']);
+    $outra = Empresa::factory()->create();
+    $encorpus = sistemaDaCarga('encorpus');
+    $c = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => $encorpus->id, 'identificador' => 'gama', 'ligado' => true]);
+    Contratacao::query()->create(['empresa_id' => $outra->id, 'sistema_id' => $encorpus->id, 'identificador' => 'ocupado', 'ligado' => true]);
+
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}", ['identificador' => 'Com Espaço'])->assertSessionHasErrors('identificador');
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}", ['identificador' => '1abc'])->assertSessionHasErrors('identificador');
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}", ['identificador' => 'ocupado'])->assertSessionHasErrors('identificador');
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}", ['identificador' => 'gama-centro', 'demonstracao' => true])->assertSessionHasNoErrors();
+
+    expect($c->fresh()->identificador)->toBe('gama-centro')->and($c->fresh()->demonstracao)->toBeTrue();
+
+    $c->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}", ['identificador' => 'outro', 'demonstracao' => false])->assertSessionHasErrors('identificador');
+    expect($c->fresh()->identificador)->toBe('gama-centro')->and($c->fresh()->demonstracao)->toBeTrue();
+});
+
+it('contracts a system and switches subsystems and services inside it before the activation', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create(['nome' => 'Empresa Beta']);
-    $encorpus = codigoDe('encorpus');
-    $conectus = codigoDe('conectus');
-    $suporte = codigoDe('suporte');
+    $encorpus = sistemaDaCarga('encorpus');
+    $conectus = sistemaDaCarga('conectus');
+    $suporte = sistemaDaCarga('suporte');
 
     $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas", ['sistema_id' => $encorpus->id])->assertSessionHasNoErrors();
     $principal = Contratacao::query()->where('empresa_id', $empresa->id)->whereNull('dentro_de_id')->firstOrFail();
+    expect($principal->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::NaoAtivada);
 
     // Só item marcado como Sistema é contratado sozinho; e não duas vezes.
     $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas", ['sistema_id' => $suporte->id])->assertSessionHasErrors('sistema_id');
@@ -81,50 +106,81 @@ it('contracts a system and switches subsystems and services inside it, only reco
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$principal->id}/dentro/{$suporte->id}", ['ligado' => true])->assertSessionHasNoErrors();
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$principal->id}/dentro/{$suporte->id}", ['ligado' => false])->assertSessionHasNoErrors();
 
-    expect(Contratacao::query()->where('dentro_de_id', $principal->id)->where('sistema_id', $conectus->id)->value('ligado'))->toBeTrue()
+    $doConectus = Contratacao::query()->where('dentro_de_id', $principal->id)->where('sistema_id', $conectus->id)->firstOrFail();
+    expect($doConectus->ligado)->toBeTrue()
+        ->and($doConectus->identificador)->toBe('empresa-beta')
         ->and(Contratacao::query()->where('dentro_de_id', $principal->id)->where('sistema_id', $suporte->id)->value('ligado'))->toBeFalse()
         ->and(Registro::query()->where('alvo_tipo', 'Empresa')->where('alvo_id', $empresa->id)->pluck('acao')->all())
         ->toContain('empresa.sistema_contratado', 'empresa.item_ligado', 'empresa.item_desligado');
 
-    // Visto pelo sistema: o Conectus mostra a empresa, "dentro de Encorpus".
     $this->actingAs($admin)->get("/sistemas/{$conectus->id}")
-        ->assertInertia(fn ($p) => $p->where('empresas.0.nome', 'Empresa Beta')->where('empresas.0.como', 'Dentro de Encorpus'));
+        ->assertInertia(fn ($p) => $p->where('empresas.0.nome', 'Empresa Beta')->where('empresas.0.como', 'Dentro de Encorpus')->where('empresas.0.identificador', 'empresa-beta'));
 
-    // Visto pela empresa: o que ela tem, e o aviso de que a ligação automática é a Etapa 2.
     $this->actingAs($admin)->get("/empresas/{$empresa->id}")
         ->assertInertia(fn ($p) => $p->component('empresas/Show')
             ->where('sistemas.0.sistema.nome', 'Encorpus')
-            ->where('sistemas.0.dentro', fn ($dentro) => collect($dentro)->firstWhere('nome', 'Conectus')['ligado'] === true));
+            ->where('sistemas.0.identificador', 'empresa-beta')
+            ->where('sistemas.0.situacao', 'nao_ativada')
+            ->where('sistemas.0.dentro', fn ($dentro) => collect($dentro)->firstWhere('sistema.nome', 'Conectus')['contratacao']['ligado'] === true
+                && collect($dentro)->firstWhere('sistema.nome', 'Conectus')['contratacao']['modulos'][0]['chave'] === 'catalogo'
+                && collect($dentro)->firstWhere('sistema.nome', 'Enfeites')['tipo'] === 'servico'));
 });
 
-it('refuses to switch on an item inside a system it cannot run in', function () {
+it('lets a service be switched on in any system and a subsystem only where it says', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
-    $conectus = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => codigoDe('conectus')->id, 'ligado' => true]);
+    $conectus = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('conectus')->id, 'identificador' => 'loja-x', 'ligado' => true]);
 
-    // O Enfeites só pode ser ligado no Encorpus (carga inicial).
-    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$conectus->id}/dentro/".codigoDe('enfeites')->id, ['ligado' => true])
+    // O Enfeites é Serviço: liga em qualquer Sistema (inclusive o Conectus).
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$conectus->id}/dentro/".sistemaDaCarga('enfeites')->id, ['ligado' => true])
+        ->assertSessionHasNoErrors();
+
+    // O Encorpus não é Subsistema nem Serviço.
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$conectus->id}/dentro/".sistemaDaCarga('encorpus')->id, ['ligado' => true])
         ->assertSessionHasErrors('ligado');
 
     // Contratação de outra empresa pelo endereço desta: não existe.
     $outra = Empresa::factory()->create();
-    $this->actingAs($admin)->put("/empresas/{$outra->id}/sistemas/{$conectus->id}", ['ligado' => false])->assertNotFound();
+    $this->actingAs($admin)->put("/empresas/{$outra->id}/sistemas/{$conectus->id}/ligado", ['ligado' => false])->assertNotFound();
 });
 
-it('switches off and removes a contracted system with what runs inside it', function () {
+it('switches modules per company: all start on, off is stored', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
-    $principal = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => codigoDe('encorpus')->id, 'ligado' => true]);
-    Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => codigoDe('conectus')->id, 'dentro_de_id' => $principal->id, 'ligado' => true]);
+    $c = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('conectus')->id, 'identificador' => 'loja-y', 'ligado' => true]);
 
-    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$principal->id}", ['ligado' => false])->assertSessionHasNoErrors();
+    expect($c->fresh()->mapaDeModulos())->toBe(['catalogo' => true, 'vendas_do_erp' => true, 'clientes_vip' => true, 'metas_e_comissao' => true, 'cupons' => true, 'perguntas_de_fechamento' => true]);
+
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}/modulos/cupons", ['ligado' => false])->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}/modulos/inexistente", ['ligado' => false])->assertNotFound();
+
+    expect($c->fresh()->modulos)->toBe(['cupons' => false])
+        ->and($c->fresh()->mapaDeModulos()['cupons'])->toBeFalse()
+        ->and(Registro::query()->where('acao', 'empresa.modulo_desligado')->exists())->toBeTrue();
+
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}/modulos/cupons", ['ligado' => true]);
+    expect($c->fresh()->modulos)->toBe([]);
+});
+
+it('removes a contracted system that was not activated, but not an activated one', function () {
+    $admin = administrador();
+    $empresa = Empresa::factory()->create();
+    $principal = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('encorpus')->id, 'ligado' => true]);
+    Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('conectus')->id, 'dentro_de_id' => $principal->id, 'ligado' => true]);
+
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$principal->id}/ligado", ['ligado' => false])->assertSessionHasNoErrors();
     expect($principal->fresh()->ligado)->toBeFalse();
 
+    $principal->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    $this->actingAs($admin)->delete("/empresas/{$empresa->id}/sistemas/{$principal->id}")->assertSessionHasErrors('ligado');
+    $this->actingAs($admin)->delete("/empresas/{$empresa->id}")->assertSessionHasErrors('empresa');
+
+    $principal->update(['situacao_da_ativacao' => SituacaoDaAtivacao::NaoAtivada]);
     $this->actingAs($admin)->delete("/empresas/{$empresa->id}/sistemas/{$principal->id}")->assertSessionHasNoErrors();
     expect(Contratacao::query()->where('empresa_id', $empresa->id)->count())->toBe(0);
 });
 
-it('suspends and reactivates a company with the reason', function () {
+it('suspends and reactivates a company with the reason, without systems to tell', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
 
@@ -152,13 +208,14 @@ it('renders the overview, lists and forms', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
 
-    $this->actingAs($admin)->get('/')->assertInertia(fn ($p) => $p->component('Inicio')->has('sistemas', 4)->has('registros'));
+    $this->actingAs($admin)->get('/')->assertInertia(fn ($p) => $p->component('Inicio')->has('sistemas', 4)->has('registros')->has('totais.divergencias'));
     $this->actingAs($admin)->get('/empresas')->assertInertia(fn ($p) => $p->component('empresas/Index')->has('empresas', 1));
-    $this->actingAs($admin)->get('/empresas/nova')->assertInertia(fn ($p) => $p->component('empresas/Form')->has('tipos', 4));
-    $this->actingAs($admin)->get("/empresas/{$empresa->id}?aba=configuracao")->assertInertia(fn ($p) => $p->where('aba', 'configuracao'));
+    $this->actingAs($admin)->get("/empresas/{$empresa->id}?aba=dados")->assertInertia(fn ($p) => $p->where('aba', 'dados')->missing('tipos'));
     $this->actingAs($admin)->get('/sistemas')->assertInertia(fn ($p) => $p->component('sistemas/Index')->has('sistemas', 4));
     $this->actingAs($admin)->get('/sistemas/novo')->assertInertia(fn ($p) => $p->component('sistemas/Form'));
+    $this->actingAs($admin)->get('/importacao')->assertInertia(fn ($p) => $p->component('Importacao'));
     $this->actingAs($admin)->get('/registros?busca=nada')->assertInertia(fn ($p) => $p->component('Registros'));
     $this->actingAs($admin)->get('/usuarios/novo')->assertInertia(fn ($p) => $p->component('usuarios/Form'));
     $this->actingAs($admin)->get('/conta/perfil')->assertInertia(fn ($p) => $p->component('conta/Perfil'));
+    $this->actingAs($admin)->get('/tipos-de-empresa')->assertNotFound();
 });

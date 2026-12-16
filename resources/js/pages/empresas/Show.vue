@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Ban, Info, Play, Plus, Trash2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Ban, CircleAlert, CircleCheck, Play, Plus, Trash2 } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
-import ConfiguracaoDosItens from '@/components/ecossistema/ConfiguracaoDosItens.vue';
-import type {
-    DadosDaEmpresa,
-    TipoComAreas,
-} from '@/components/ecossistema/FormularioDaEmpresa.vue';
+import type { DadosDaEmpresa } from '@/components/ecossistema/FormularioDaEmpresa.vue';
 import FormularioDaEmpresa from '@/components/ecossistema/FormularioDaEmpresa.vue';
+import PainelDaContratacao from '@/components/ecossistema/PainelDaContratacao.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,9 +15,24 @@ import { Input } from '@/components/ui/input';
 import { confirmar } from '@/lib/confirmar';
 import { classeDaTabela, classeDoSelect, dataEHora } from '@/lib/estilos';
 import { cn } from '@/lib/utils';
-import type { ConfiguracaoDoSistema, Registro } from '@/types/ecossistema';
+import type {
+    ContratacaoNaTela,
+    Registro,
+    SistemaNaTela,
+} from '@/types/ecossistema';
 
-type Aba = 'sistemas' | 'configuracao' | 'dados' | 'registros';
+type Aba = 'sistemas' | 'dados' | 'registros';
+
+type Dentro = {
+    sistema: SistemaNaTela;
+    tipo: 'subsistema' | 'servico';
+    contratacao: ContratacaoNaTela | null;
+};
+
+type Principal = ContratacaoNaTela & {
+    sistema: SistemaNaTela;
+    dentro: Dentro[];
+};
 
 const props = defineProps<{
     aba: Aba;
@@ -28,26 +40,10 @@ const props = defineProps<{
         situacao: 'ativa' | 'suspensa';
         suspensa_em: string | null;
         motivo_da_suspensao: string | null;
-        tipo: string;
-        areasNomes: string[];
     };
-    sistemas: {
-        id: number;
-        sistema: { id: number; nome: string; papeis: string[] };
-        ligado: boolean;
-        mudouEm: string | null;
-        dentro: {
-            id: number;
-            nome: string;
-            papeis: string[];
-            ligado: boolean;
-            mudouEm: string | null;
-        }[];
-    }[];
+    sistemas: Principal[];
     sistemasParaContratar: { id: number; nome: string }[];
-    configuracao: ConfiguracaoDoSistema[];
     registros: Registro[];
-    tipos: TipoComAreas[];
     grupos: string[];
 }>();
 
@@ -58,7 +54,6 @@ const administrador = computed(
 const aba = ref<Aba>(props.aba);
 const abas: { chave: Aba; rotulo: string }[] = [
     { chave: 'sistemas', rotulo: 'Sistemas' },
-    { chave: 'configuracao', rotulo: 'Configuração' },
     { chave: 'dados', rotulo: 'Dados' },
     { chave: 'registros', rotulo: 'Registros' },
 ];
@@ -74,6 +69,39 @@ const base = computed(() => `/empresas/${props.empresa.id}`);
 const contratar = useForm({ sistema_id: null as number | null });
 const suspensao = useForm({ motivo: '' });
 const suspendendo = ref(false);
+const erros = computed(
+    () => (pagina.props.errors ?? {}) as Record<string, string | undefined>,
+);
+
+/** Enquanto houver um passo em andamento, a tela se atualiza sozinha (de leve). */
+const emAndamento = computed(() =>
+    props.sistemas.some(
+        (s) =>
+            s.situacao === 'em_andamento' ||
+            s.dentro.some((d) => d.contratacao?.situacao === 'em_andamento'),
+    ),
+);
+let relogio: ReturnType<typeof setInterval> | null = null;
+
+watch(
+    emAndamento,
+    (sim) => {
+        if (sim && !relogio) {
+            relogio = setInterval(
+                () =>
+                    router.reload({
+                        only: ['sistemas', 'registros'],
+                    }),
+                2000,
+            );
+        } else if (!sim && relogio) {
+            clearInterval(relogio);
+            relogio = null;
+        }
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => relogio && clearInterval(relogio));
 
 function contratarSistema(): void {
     contratar.post(`${base.value}/sistemas`, {
@@ -82,33 +110,72 @@ function contratarSistema(): void {
     });
 }
 
-function ligarSistema(id: number, ligado: boolean): void {
+async function ligarSistema(c: Principal, ligado: boolean): Promise<void> {
+    if (!ligado && c.situacao === 'ativada') {
+        const ok = await confirmar({
+            titulo: `Desligar ${c.sistema.nome}?`,
+            descricao: `${c.sistema.nome} fica suspenso para esta empresa (nada é apagado lá). Para voltar, ligue de novo.`,
+            confirmar: 'Desligar',
+            perigo: true,
+        });
+
+        if (!ok) {
+            router.reload({ only: ['sistemas'] });
+
+            return;
+        }
+    }
+
     router.put(
-        `${base.value}/sistemas/${id}`,
+        `${base.value}/sistemas/${c.id}/ligado`,
         { ligado },
         { preserveScroll: true },
     );
 }
 
-function ligarDentro(contratacao: number, sistema: number, ligado: boolean): void {
+async function ligarDentro(
+    c: Principal,
+    d: Dentro,
+    ligado: boolean,
+): Promise<void> {
+    if (!ligado && d.contratacao?.situacao === 'ativada') {
+        const ok = await confirmar({
+            titulo: `Desligar ${d.sistema.nome} em ${c.sistema.nome}?`,
+            descricao:
+                d.tipo === 'subsistema'
+                    ? `A ligação fica desativada nos dois sistemas. Nada é apagado: para voltar, ligue de novo.`
+                    : `${c.sistema.nome} recebe o mapa de serviços sem ${d.sistema.nome}.`,
+            confirmar: 'Desligar',
+            perigo: true,
+        });
+
+        if (!ok) {
+            router.reload({ only: ['sistemas'] });
+
+            return;
+        }
+    }
+
     router.put(
-        `${base.value}/sistemas/${contratacao}/dentro/${sistema}`,
+        `${base.value}/sistemas/${c.id}/dentro/${d.sistema.id}`,
         { ligado },
         { preserveScroll: true },
     );
 }
 
-async function tirar(id: number, nome: string): Promise<void> {
+async function tirar(c: Principal): Promise<void> {
     const ok = await confirmar({
-        titulo: `Tirar ${nome} desta empresa?`,
+        titulo: `Tirar ${c.sistema.nome} desta empresa?`,
         descricao:
-            'Sai o sistema e os subsistemas e serviços ligados dentro dele. Nesta etapa, isso só muda o registro no Ecossistema.',
+            'Sai do Ecossistema o sistema e o que está ligado dentro dele. Só dá para tirar o que não foi ativado; o ativado, desligue.',
         confirmar: 'Tirar',
         perigo: true,
     });
 
     if (ok) {
-        router.delete(`${base.value}/sistemas/${id}`, { preserveScroll: true });
+        router.delete(`${base.value}/sistemas/${c.id}`, {
+            preserveScroll: true,
+        });
     }
 }
 
@@ -126,7 +193,7 @@ async function excluir(): Promise<void> {
     const ok = await confirmar({
         titulo: `Excluir ${props.empresa.nome}?`,
         descricao:
-            'Saem o cadastro, os sistemas e a configuração da empresa no Ecossistema. Os registros ficam.',
+            'Saem o cadastro e os sistemas da empresa no Ecossistema. Os registros ficam. Com algum sistema ativado, suspenda em vez de excluir.',
         confirmar: 'Excluir',
         perigo: true,
     });
@@ -135,6 +202,14 @@ async function excluir(): Promise<void> {
         router.delete(base.value);
     }
 }
+
+function hospedeiro(c: Principal) {
+    return {
+        nome: c.sistema.nome,
+        ativado: c.situacao === 'ativada',
+        temApi: c.sistema.temApi,
+    };
+}
 </script>
 
 <template>
@@ -142,13 +217,15 @@ async function excluir(): Promise<void> {
     <CabecalhoDaPagina
         sobretitulo="Empresas"
         :titulo="empresa.nome"
-        :descricao="`Código ${empresa.codigo} · ${empresa.tipo}${empresa.areasNomes.length ? ` (${empresa.areasNomes.join(', ')})` : ''}${empresa.grupo ? ` · Grupo ${empresa.grupo}` : ''}`"
+        :descricao="`Código ${empresa.codigo}${empresa.grupo ? ` · Grupo ${empresa.grupo}` : ''}`"
     >
         <template #acoes>
             <Badge
                 :variant="empresa.situacao === 'ativa' ? 'success' : 'warning'"
                 data-test="situacao"
-                >{{ empresa.situacao === 'ativa' ? 'Ativa' : 'Suspensa' }}</Badge
+                >{{
+                    empresa.situacao === 'ativa' ? 'Ativa' : 'Suspensa'
+                }}</Badge
             >
             <template v-if="administrador">
                 <Button
@@ -161,7 +238,11 @@ async function excluir(): Promise<void> {
                     v-else
                     variant="outline"
                     @click="
-                        router.put(`${base}/reativar`, {}, { preserveScroll: true })
+                        router.put(
+                            `${base}/reativar`,
+                            {},
+                            { preserveScroll: true },
+                        )
                     "
                     ><Play /> Reativar</Button
                 >
@@ -171,14 +252,40 @@ async function excluir(): Promise<void> {
             </template>
         </template>
     </CabecalhoDaPagina>
+    <InputError :message="erros.empresa" />
 
     <div
         v-if="empresa.situacao === 'suspensa'"
         class="rounded-lg border border-aviso/30 bg-aviso-suave p-4 text-sm"
     >
         Suspensa em {{ dataEHora(empresa.suspensa_em) }}:
-        {{ empresa.motivo_da_suspensao }}. Nesta etapa a suspensão só fica
-        registrada aqui; suspender nos sistemas é a Etapa 2.
+        {{ empresa.motivo_da_suspensao }}. Os sistemas ativados receberam a
+        suspensão.
+    </div>
+
+    <div
+        v-if="pagina.props.resultados?.length"
+        class="rounded-lg border border-border bg-card p-4 text-sm"
+        data-test="resultados"
+    >
+        <p class="mb-2 font-medium">O que cada sistema respondeu</p>
+        <ul class="space-y-1">
+            <li
+                v-for="r in pagina.props.resultados"
+                :key="r.sistema"
+                class="flex items-start gap-2"
+            >
+                <CircleCheck
+                    v-if="r.ok"
+                    class="mt-0.5 size-4 shrink-0 text-money-income"
+                />
+                <CircleAlert
+                    v-else
+                    class="mt-0.5 size-4 shrink-0 text-destructive"
+                />
+                <span><strong>{{ r.sistema }}</strong>: {{ r.mensagem }}</span>
+            </li>
+        </ul>
     </div>
 
     <form
@@ -201,10 +308,14 @@ async function excluir(): Promise<void> {
         <Button type="submit" :disabled="suspensao.processing"
             >Suspender</Button
         >
+        <p class="text-xs text-muted-foreground sm:col-span-2">
+            O motivo vai para os sistemas ativados, que suspendem a empresa
+            neles (nada é apagado).
+        </p>
     </form>
 
     <nav
-        class="flex gap-1 border-b border-border"
+        class="flex gap-1 overflow-x-auto border-b border-border"
         aria-label="Abas da empresa"
     >
         <button
@@ -213,7 +324,7 @@ async function excluir(): Promise<void> {
             type="button"
             :class="
                 cn(
-                    '-mb-px border-b-2 px-4 py-2 text-sm',
+                    '-mb-px border-b-2 px-4 py-2 text-sm whitespace-nowrap',
                     aba === a.chave
                         ? 'border-primary font-semibold text-primary'
                         : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -227,18 +338,15 @@ async function excluir(): Promise<void> {
     </nav>
 
     <template v-if="aba === 'sistemas'">
-        <div
-            class="flex gap-3 rounded-lg border border-primary/20 bg-primary-soft p-4 text-sm"
-            data-test="aviso-etapa-2"
-        >
-            <Info class="mt-0.5 size-5 shrink-0 text-primary" />
-            <p>
-                Nesta etapa, contratar, ligar e desligar
-                <strong>só registram a escolha</strong> no Ecossistema. Nada
-                muda ainda dentro dos sistemas. A ligação automática (criar a
-                empresa no sistema, as chaves e os endereços) chega na Etapa 2.
-            </p>
-        </div>
+        <p class="text-sm text-muted-foreground">
+            Ligar um sistema, subsistema ou serviço e <strong>Ativar</strong>
+            faz tudo sozinho nos sistemas (cria ou adota a empresa, liga, gera
+            as chaves e testa), mostrando cada passo. Se um passo falha, o que
+            foi feito é desfeito e dá para tentar de novo.
+        </p>
+        <InputError
+            :message="erros.ligado ?? erros.ativar ?? erros.identificador"
+        />
 
         <CardDeSecao
             v-for="c in sistemas"
@@ -258,7 +366,7 @@ async function excluir(): Promise<void> {
                         :disabled="!administrador"
                         @change="
                             ligarSistema(
-                                c.id,
+                                c,
                                 ($event.target as HTMLInputElement).checked,
                             )
                         "
@@ -266,56 +374,93 @@ async function excluir(): Promise<void> {
                     {{ c.ligado ? 'Ligado' : 'Desligado' }}
                 </label>
                 <Button
-                    v-if="administrador"
+                    v-if="administrador && c.situacao !== 'ativada'"
                     size="sm"
                     variant="ghost"
-                    @click="tirar(c.id, c.sistema.nome)"
+                    @click="tirar(c)"
                     ><Trash2 /> Tirar</Button
                 >
             </template>
-            <p class="mb-3 text-sm text-muted-foreground">
-                Subsistemas e serviços dentro de {{ c.sistema.nome }}:
-            </p>
-            <ul v-if="c.dentro.length" class="grid gap-2 sm:grid-cols-2">
-                <li
-                    v-for="d in c.dentro"
-                    :key="d.id"
-                    class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
-                    :data-test="`dentro-${c.sistema.nome}-${d.nome}`"
+
+            <PainelDaContratacao
+                :key="`${c.id}-${c.situacao}-${c.identificador}`"
+                :empresa-id="empresa.id"
+                :contratacao="c"
+                :sistema="c.sistema"
+                tipo="sistema"
+                :pode-editar="administrador"
+            />
+
+            <div class="mt-6 space-y-3 border-t border-border pt-4">
+                <p class="text-sm font-medium">
+                    Dentro de {{ c.sistema.nome }}
+                </p>
+                <p
+                    v-if="!c.dentro.length"
+                    class="text-sm text-muted-foreground"
                 >
-                    <span>
-                        <Link
-                            :href="`/sistemas/${d.id}`"
-                            class="font-medium hover:text-primary"
-                            >{{ d.nome }}</Link
-                        >
-                        <span class="block text-xs text-muted-foreground">{{
-                            d.papeis.join(', ')
-                        }}</span>
-                    </span>
-                    <label class="inline-flex items-center gap-2 text-sm">
-                        <input
-                            type="checkbox"
-                            class="size-4 accent-primary"
-                            :checked="d.ligado"
-                            :disabled="!administrador || !c.ligado"
-                            @change="
-                                ligarDentro(
-                                    c.id,
-                                    d.id,
-                                    ($event.target as HTMLInputElement)
-                                        .checked,
-                                )
-                            "
+                    Nenhum subsistema ou serviço pode ser ligado dentro de
+                    {{ c.sistema.nome }}.
+                </p>
+                <div
+                    v-for="d in c.dentro"
+                    :key="d.sistema.id"
+                    class="rounded-md border border-border"
+                    :data-test="`dentro-${c.sistema.nome}-${d.sistema.nome}`"
+                >
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+                    >
+                        <span class="min-w-0">
+                            <Link
+                                :href="`/sistemas/${d.sistema.id}`"
+                                class="font-medium hover:text-primary"
+                                >{{ d.sistema.nome }}</Link
+                            >
+                            <span
+                                v-if="d.sistema.papeis.length"
+                                class="ml-2 text-xs text-muted-foreground"
+                                >{{ d.sistema.papeis.join(', ') }}</span
+                            >
+                        </span>
+                        <label class="inline-flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                class="size-4 accent-primary"
+                                :checked="!!d.contratacao?.ligado"
+                                :disabled="!administrador || !c.ligado"
+                                @change="
+                                    ligarDentro(
+                                        c,
+                                        d,
+                                        ($event.target as HTMLInputElement)
+                                            .checked,
+                                    )
+                                "
+                            />
+                            {{ d.contratacao?.ligado ? 'Ligado' : 'Desligado' }}
+                        </label>
+                    </div>
+                    <div
+                        v-if="
+                            d.contratacao &&
+                            (d.contratacao.ligado ||
+                                d.contratacao.situacao !== 'nao_ativada')
+                        "
+                        class="border-t border-border p-3"
+                    >
+                        <PainelDaContratacao
+                            :key="`${d.contratacao.id}-${d.contratacao.situacao}-${d.contratacao.identificador}`"
+                            :empresa-id="empresa.id"
+                            :contratacao="d.contratacao"
+                            :sistema="d.sistema"
+                            :tipo="d.tipo"
+                            :hospedeiro="hospedeiro(c)"
+                            :pode-editar="administrador"
                         />
-                        {{ d.ligado ? 'Ligado' : 'Desligado' }}
-                    </label>
-                </li>
-            </ul>
-            <p v-else class="text-sm text-muted-foreground">
-                Nenhum subsistema ou serviço pode ser ligado dentro de
-                {{ c.sistema.nome }} (veja Sistemas › onde pode ser ligado).
-            </p>
+                    </div>
+                </div>
+            </div>
         </CardDeSecao>
 
         <p v-if="!sistemas.length" class="text-sm text-muted-foreground">
@@ -352,32 +497,12 @@ async function excluir(): Promise<void> {
                 ><Plus /> Contratar</Button
             >
         </form>
-        <InputError
-            :message="pagina.props.errors?.ligado as string | undefined"
-        />
     </template>
-
-    <section v-else-if="aba === 'configuracao'" class="space-y-3">
-        <p class="text-sm text-muted-foreground">
-            O que vale para esta empresa nos sistemas que ela tem ligados: o
-            padrão do item, o que o tipo {{ empresa.tipo }} preenche e o que as
-            áreas sobrepõem. A empresa só ajusta os itens marcados como
-            ajustáveis.
-        </p>
-        <ConfiguracaoDosItens
-            :blocos="configuracao"
-            :endereco="`${base}/configuracao`"
-            nivel="empresa"
-            :pode-editar="administrador"
-            vazio="Ligue um sistema que declare itens configuráveis (aba Sistemas)."
-        />
-    </section>
 
     <CardDeSecao v-else-if="aba === 'dados'">
         <FormularioDaEmpresa
             :key="JSON.stringify(empresa)"
             :empresa="empresa"
-            :tipos="tipos"
             :grupos="grupos"
             :somente-leitura="!administrador"
         />
@@ -391,7 +516,7 @@ async function excluir(): Promise<void> {
                         {{ dataEHora(r.quando) }}
                     </td>
                     <td class="whitespace-nowrap">{{ r.autor }}</td>
-                    <td>{{ r.descricao }}</td>
+                    <td class="min-w-64">{{ r.descricao }}</td>
                 </tr>
             </tbody>
         </table>

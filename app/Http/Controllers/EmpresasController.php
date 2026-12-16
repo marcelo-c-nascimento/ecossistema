@@ -3,116 +3,109 @@
 namespace App\Http\Controllers;
 
 use App\Enums\SituacaoDaEmpresa;
-use App\Models\AreaDeAtuacao;
 use App\Models\Contratacao;
 use App\Models\Empresa;
 use App\Models\GrupoDeEmpresas;
 use App\Models\Registro;
 use App\Models\Sistema;
-use App\Models\TipoDeEmpresa;
-use App\Support\Configuracao\Configuracao;
+use App\Support\Integracao\Provisionamento;
 use App\Support\Registros\Registros;
+use App\Support\Telas\ContratacaoNaTela;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Empresas clientes da MarkCel: código único para todos os sistemas, dados cadastrais, tipo,
- * áreas de atuação, grupo e situação. Dentro da empresa: os sistemas contratados e, em cada um,
- * os subsistemas e serviços ligados ou desligados (ContratacoesController).
+ * Empresas clientes da MarkCel: o código (gerado pelo Ecossistema, de 4 dígitos, nunca muda), os
+ * dados cadastrais, o grupo e a situação. Dentro da empresa: os sistemas contratados e, em cada
+ * um, os subsistemas e serviços, com o identificador, os módulos, a demonstração e a ativação
+ * (ContratacoesController).
  */
 class EmpresasController extends Controller
 {
     public function index(): Response
     {
         return Inertia::render('empresas/Index', [
-            'empresas' => Empresa::query()->with(['tipo:id,nome', 'grupo:id,nome', 'contratacoes' => fn ($q) => $q->whereNull('dentro_de_id')->with('sistema:id,nome')])
+            'empresas' => Empresa::query()->with(['grupo:id,nome', 'contratacoes' => fn ($q) => $q->whereNull('dentro_de_id')->with('sistema:id,nome')])
                 ->orderBy('nome')->get()->map(fn (Empresa $e) => [
                     'id' => $e->id,
                     'nome' => $e->nome,
                     'codigo' => $e->codigo,
-                    'tipo' => $e->tipo->nome,
+                    'cidade' => $e->cidade !== null ? trim($e->cidade.($e->uf ? " / {$e->uf}" : '')) : null,
                     'grupo' => $e->grupo?->nome,
                     'situacao' => $e->situacao->value,
-                    'sistemas' => $e->contratacoes->sortBy('sistema.nome')->map(fn (Contratacao $c) => ['nome' => $c->sistema->nome, 'ligado' => $c->ligado])->values(),
+                    'sistemas' => $e->contratacoes->sortBy('sistema.nome')->map(fn (Contratacao $c) => [
+                        'nome' => $c->sistema->nome,
+                        'ligado' => $c->ligado,
+                        'situacao' => $c->situacao_da_ativacao->value,
+                        'situacaoRotulo' => $c->situacao_da_ativacao->rotulo(),
+                    ])->values(),
                 ]),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('empresas/Form', [...$this->opcoes()]);
+        return Inertia::render('empresas/Form', [
+            'grupos' => GrupoDeEmpresas::query()->orderBy('nome')->pluck('nome'),
+            'proximoCodigo' => Empresa::proximoCodigo(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $dados = $this->validar($request);
-
-        $empresa = DB::transaction(function () use ($dados) {
-            $empresa = Empresa::query()->create($this->colunas($dados));
-            $this->salvarAreas($empresa, $dados);
-
-            return $empresa;
-        });
+        $empresa = Empresa::criarComCodigo($this->colunas($dados));
 
         Registros::registrar('empresa.criada', "Cadastrou a empresa {$empresa->nome} (código {$empresa->codigo}).", $empresa, ['codigo' => $empresa->codigo]);
 
         return to_route('empresas.show', ['empresa' => $empresa, 'aba' => 'sistemas'])
-            ->with('toast', ['type' => 'success', 'message' => 'Empresa cadastrada. Agora escolha os sistemas dela.']);
+            ->with('toast', ['type' => 'success', 'message' => "Empresa cadastrada com o código {$empresa->codigo}. Agora escolha os sistemas dela."]);
     }
 
     public function show(Request $request, Empresa $empresa): Response
     {
-        $empresa->load(['tipo:id,nome', 'grupo:id,nome', 'areas:id,nome']);
-        $contratacoes = Contratacao::query()->with('sistema')->where('empresa_id', $empresa->id)->get();
+        $empresa->load(['grupo:id,nome']);
+        $contratacoes = Contratacao::query()->with(['sistema.modulos', 'empresa', 'dentroDe.sistema', 'ultimaAtivacao'])->where('empresa_id', $empresa->id)->get();
         $principais = $contratacoes->whereNull('dentro_de_id')->sortBy(fn (Contratacao $c) => $c->sistema->nome)->values();
 
         return Inertia::render('empresas/Show', [
-            'aba' => in_array($request->query('aba'), ['dados', 'sistemas', 'configuracao', 'registros'], true) ? $request->query('aba') : 'sistemas',
+            'aba' => in_array($request->query('aba'), ['dados', 'sistemas', 'registros'], true) ? $request->query('aba') : 'sistemas',
             'empresa' => [
-                ...$empresa->only(['id', 'codigo', 'nome', 'razao_social', 'documento', 'email', 'telefone', 'cidade', 'uf', 'observacoes', 'tipo_de_empresa_id', 'motivo_da_suspensao']),
+                ...$empresa->only(['id', 'codigo', 'nome', 'razao_social', 'documento', 'email', 'telefone', 'cidade', 'uf', 'observacoes', 'motivo_da_suspensao']),
                 'situacao' => $empresa->situacao->value,
                 'suspensa_em' => $empresa->suspensa_em?->toIso8601String(),
-                'tipo' => $empresa->tipo->nome,
                 'grupo' => $empresa->grupo?->nome,
-                'areas' => $empresa->areas->pluck('id'),
-                'area_principal_id' => $empresa->areas->first(fn (AreaDeAtuacao $a) => (bool) $a->getAttribute('pivot')?->principal)?->id,
-                'areasNomes' => $empresa->areas->pluck('nome'),
             ],
             'sistemas' => $principais->map(fn (Contratacao $c) => [
-                'id' => $c->id,
-                'sistema' => ['id' => $c->sistema->id, 'nome' => $c->sistema->nome, 'papeis' => $c->sistema->papeis()],
-                'ligado' => $c->ligado,
-                'mudouEm' => $c->mudou_em?->toIso8601String(),
-                'dentro' => $c->sistema->podemLigarAqui()->get()->map(function (Sistema $s) use ($contratacoes, $c) {
+                ...ContratacaoNaTela::montar($c),
+                'sistema' => ContratacaoNaTela::sistema($c->sistema),
+                'dentro' => $c->sistema->podemLigarAqui()->load('modulos')->map(function (Sistema $s) use ($contratacoes, $c) {
                     $dentro = $contratacoes->first(fn (Contratacao $x) => $x->dentro_de_id === $c->id && $x->sistema_id === $s->id);
 
-                    return ['id' => $s->id, 'nome' => $s->nome, 'papeis' => $s->papeis(), 'ligado' => (bool) $dentro?->ligado, 'mudouEm' => $dentro?->mudou_em?->toIso8601String()];
-                }),
+                    return [
+                        'sistema' => ContratacaoNaTela::sistema($s),
+                        'tipo' => $s->e_subsistema ? 'subsistema' : 'servico',
+                        'contratacao' => $dentro ? ContratacaoNaTela::montar($dentro) : null,
+                    ];
+                })->values(),
             ]),
             'sistemasParaContratar' => Sistema::query()->where('e_sistema', true)
                 ->whereNotIn('id', $principais->pluck('sistema_id'))->orderBy('nome')->get(['id', 'nome'])
                 ->map(fn (Sistema $s) => ['id' => $s->id, 'nome' => $s->nome]),
-            'configuracao' => Configuracao::daEmpresa($empresa),
-            'registros' => Registro::query()->where('alvo_tipo', 'Empresa')->where('alvo_id', $empresa->id)->latest('id')->limit(30)->get()
+            'registros' => Registro::query()->where('alvo_tipo', 'Empresa')->where('alvo_id', $empresa->id)->latest('id')->limit(50)->get()
                 ->map(fn (Registro $r) => RegistrosController::linha($r)),
-            ...$this->opcoes(),
+            'grupos' => GrupoDeEmpresas::query()->orderBy('nome')->pluck('nome'),
         ]);
     }
 
     public function update(Request $request, Empresa $empresa): RedirectResponse
     {
-        $dados = $this->validar($request, $empresa);
-
-        DB::transaction(function () use ($empresa, $dados) {
-            $empresa->update($this->colunas($dados));
-            $this->salvarAreas($empresa, $dados);
-        });
+        $dados = $this->validar($request);
+        $empresa->update($this->colunas($dados));
 
         Registros::registrar('empresa.alterada', "Alterou os dados da empresa {$empresa->nome}.", $empresa, ['campos' => array_keys($empresa->getChanges())]);
 
@@ -126,7 +119,7 @@ class EmpresasController extends Controller
         $empresa->update(['situacao' => SituacaoDaEmpresa::Suspensa, 'suspensa_em' => now(), 'motivo_da_suspensao' => $dados['motivo']]);
         Registros::registrar('empresa.suspensa', "Suspendeu a empresa {$empresa->nome}: {$dados['motivo']}", $empresa);
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Empresa suspensa (só registrado aqui nesta etapa).']);
+        return $this->comResultados(Provisionamento::enviarSituacao($empresa, 'suspensão'), 'Empresa suspensa.');
     }
 
     public function reativar(Empresa $empresa): RedirectResponse
@@ -134,23 +127,46 @@ class EmpresasController extends Controller
         $empresa->update(['situacao' => SituacaoDaEmpresa::Ativa, 'suspensa_em' => null, 'motivo_da_suspensao' => null]);
         Registros::registrar('empresa.reativada', "Reativou a empresa {$empresa->nome}.", $empresa);
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Empresa reativada.']);
+        return $this->comResultados(Provisionamento::enviarSituacao($empresa, 'reativação'), 'Empresa reativada.');
     }
 
     public function destroy(Empresa $empresa): RedirectResponse
     {
+        if (Contratacao::query()->where('empresa_id', $empresa->id)->where('situacao_da_ativacao', 'ativada')->exists()) {
+            throw ValidationException::withMessages(['empresa' => 'A empresa tem sistemas ativados: suspenda em vez de excluir (os dados nos sistemas ficam).']);
+        }
+
         $empresa->delete();
-        Registros::registrar('empresa.excluida', "Excluiu a empresa {$empresa->nome} (código {$empresa->codigo}), com os sistemas e a configuração dela.", null, ['codigo' => $empresa->codigo]);
+        Registros::registrar('empresa.excluida', "Excluiu a empresa {$empresa->nome} (código {$empresa->codigo}), com os sistemas dela no Ecossistema.", null, ['codigo' => $empresa->codigo]);
 
         return to_route('empresas.index')->with('toast', ['type' => 'success', 'message' => 'Empresa excluída.']);
     }
 
     /**
+     * O resultado do envio a cada sistema: na tela (o aviso e a lista por sistema).
+     *
+     * @param  list<array{ok: bool, sistema: string, mensagem: string}>  $resultados
+     */
+    private function comResultados(array $resultados, string $texto): RedirectResponse
+    {
+        $falhas = array_filter($resultados, fn (array $r) => ! $r['ok']);
+        $sufixo = match (true) {
+            $resultados === [] => ' Nenhum sistema ativado para avisar.',
+            $falhas === [] => ' Os sistemas ativados receberam.',
+            default => ' Alguns sistemas não receberam: veja a lista.',
+        };
+
+        return back()
+            ->with('toast', ['type' => $falhas === [] ? 'success' : 'warning', 'message' => $texto.$sufixo])
+            ->with('resultados', $resultados);
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function validar(Request $request, ?Empresa $empresa = null): array
+    private function validar(Request $request): array
     {
-        $regras = [
+        $dados = $request->validate([
             'nome' => ['required', 'string', 'max:120'],
             'razao_social' => ['nullable', 'string', 'max:160'],
             'documento' => ['nullable', 'string', 'max:20', 'regex:/^[0-9.\/-]+$/'],
@@ -159,38 +175,11 @@ class EmpresasController extends Controller
             'cidade' => ['nullable', 'string', 'max:80'],
             'uf' => ['nullable', 'string', 'size:2', 'alpha'],
             'observacoes' => ['nullable', 'string', 'max:2000'],
-            'tipo_de_empresa_id' => ['required', 'integer', Rule::exists('tipos_de_empresa', 'id')],
-            'areas' => ['array'],
-            'areas.*' => ['integer', 'distinct'],
-            'area_principal_id' => ['nullable', 'integer'],
             'grupo' => ['nullable', 'string', 'max:120'],
-        ];
-
-        // O código não muda depois de criado: é o identificador em todos os sistemas.
-        if ($empresa === null) {
-            $regras['codigo'] = ['required', 'string', 'min:2', 'max:40', 'regex:/^[a-z0-9][a-z0-9-]*$/', Rule::unique('empresas', 'codigo')];
-        }
-
-        $dados = $request->validate($regras, [
-            'codigo.regex' => 'Use só letras minúsculas sem acento, números e hífen (ex.: o identificador curto que a empresa já usa).',
+        ], [
             'documento.regex' => 'Use só números, ponto, barra e hífen.',
-        ], ['tipo_de_empresa_id' => 'tipo de empresa', 'documento' => 'CNPJ ou CPF', 'area_principal_id' => 'área principal']);
+        ], ['documento' => 'CNPJ ou CPF']);
 
-        $areas = array_map('intval', $dados['areas'] ?? []);
-        $doTipo = AreaDeAtuacao::query()->where('tipo_de_empresa_id', $dados['tipo_de_empresa_id'])->whereIn('id', $areas)->count();
-
-        if ($doTipo !== count($areas)) {
-            throw ValidationException::withMessages(['areas' => 'Escolha só áreas de atuação do tipo de empresa escolhido.']);
-        }
-
-        $principal = $dados['area_principal_id'] ?? null;
-
-        if ($principal !== null && ! in_array((int) $principal, $areas, true)) {
-            throw ValidationException::withMessages(['area_principal_id' => 'A área principal tem de estar entre as áreas escolhidas.']);
-        }
-
-        $dados['areas'] = $areas;
-        $dados['area_principal_id'] = $principal !== null ? (int) $principal : ($areas[0] ?? null);
         $dados['uf'] = isset($dados['uf']) ? Str::upper($dados['uf']) : null;
 
         return $dados;
@@ -205,37 +194,9 @@ class EmpresasController extends Controller
         $grupo = trim((string) ($dados['grupo'] ?? ''));
 
         return [
-            ...array_diff_key($dados, array_flip(['areas', 'area_principal_id', 'grupo'])),
+            ...array_diff_key($dados, array_flip(['grupo'])),
             // O grupo é digitado: um nome novo cria o grupo (empresas do mesmo dono).
             'grupo_id' => $grupo !== '' ? GrupoDeEmpresas::query()->firstOrCreate(['nome' => $grupo])->id : null,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $dados
-     */
-    private function salvarAreas(Empresa $empresa, array $dados): void
-    {
-        /** @var list<int> $areas */
-        $areas = $dados['areas'];
-        $escolhidas = [];
-
-        foreach ($areas as $id) {
-            $escolhidas[$id] = ['principal' => $id === $dados['area_principal_id']];
-        }
-
-        $empresa->areas()->sync($escolhidas);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function opcoes(): array
-    {
-        return [
-            'tipos' => TipoDeEmpresa::query()->with('areas:id,tipo_de_empresa_id,nome')->orderBy('nome')->get()
-                ->map(fn (TipoDeEmpresa $t) => ['id' => $t->id, 'nome' => $t->nome, 'areas' => $t->areas->map(fn (AreaDeAtuacao $a) => ['id' => $a->id, 'nome' => $a->nome])]),
-            'grupos' => GrupoDeEmpresas::query()->orderBy('nome')->pluck('nome'),
         ];
     }
 }

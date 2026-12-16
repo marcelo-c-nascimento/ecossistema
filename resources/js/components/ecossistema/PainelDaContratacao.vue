@@ -1,0 +1,397 @@
+<script setup lang="ts">
+import { router, useForm } from '@inertiajs/vue3';
+import {
+    CircleAlert,
+    CircleCheck,
+    CircleDashed,
+    LoaderCircle,
+    Play,
+    RotateCcw,
+    Undo2,
+} from '@lucide/vue';
+import { computed } from 'vue';
+import Campo from '@/components/base/Campo.vue';
+import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { dataEHora } from '@/lib/estilos';
+import { cn } from '@/lib/utils';
+import type {
+    ContratacaoNaTela,
+    PassoDaAtivacao,
+    SistemaNaTela,
+} from '@/types/ecossistema';
+
+/**
+ * Uma contratação dentro da ficha da empresa: o identificador no sistema e a demonstração
+ * (editáveis só antes da ativação), a ativação em um passo (com a situação de cada passo e o
+ * "Tentar de novo") e os módulos (liga e desliga).
+ */
+const props = defineProps<{
+    empresaId: number;
+    contratacao: ContratacaoNaTela;
+    sistema: SistemaNaTela;
+    tipo: 'sistema' | 'subsistema' | 'servico';
+    /** O sistema onde roda (subsistema e serviço). */
+    hospedeiro?: { nome: string; ativado: boolean; temApi: boolean };
+    podeEditar: boolean;
+}>();
+
+const c = computed(() => props.contratacao);
+const base = computed(
+    () => `/empresas/${props.empresaId}/sistemas/${props.contratacao.id}`,
+);
+const prefixo = computed(() => `contratacao-${props.contratacao.id}`);
+const temIdentificador = computed(() => props.tipo !== 'servico');
+const pedeAdministrador = computed(
+    () =>
+        props.tipo === 'sistema' &&
+        props.sistema.pedeAdministrador &&
+        c.value.situacao !== 'antiga',
+);
+const ativando = computed(
+    () =>
+        c.value.situacao === 'em_andamento' ||
+        c.value.ativacao?.situacao === 'em_andamento',
+);
+const podeAtivar = computed(
+    () =>
+        props.podeEditar &&
+        c.value.ligado &&
+        c.value.antesDaAtivacao &&
+        c.value.situacao !== 'falhou' &&
+        !ativando.value,
+);
+/** O que falta para ativar (a tela explica em vez de deixar o botão falhar). */
+const falta = computed<string | null>(() => {
+    const comApi =
+        props.tipo === 'servico'
+            ? props.hospedeiro?.temApi
+            : props.sistema.temApi;
+
+    if (!comApi) {
+        const nome =
+            props.tipo === 'servico'
+                ? props.hospedeiro?.nome
+                : props.sistema.nome;
+
+        return `Preencha o endereço e o segredo da API de ${nome} (Sistemas › ${nome} › Conexão com o sistema).`;
+    }
+
+    if (props.hospedeiro && !props.hospedeiro.ativado) {
+        return `Ative ${props.hospedeiro.nome} primeiro.`;
+    }
+
+    return null;
+});
+
+const form = useForm({
+    identificador:
+        props.contratacao.identificador ?? props.contratacao.sugestao ?? '',
+    demonstracao: props.contratacao.demonstracao,
+    administrador: { nome: '', email: '' },
+});
+
+function salvar(): void {
+    form.transform((d) => ({
+        identificador: d.identificador,
+        demonstracao: d.demonstracao,
+    })).put(base.value, { preserveScroll: true });
+}
+
+function ativar(): void {
+    form.transform((d) => d).post(`${base.value}/ativar`, {
+        preserveScroll: true,
+    });
+}
+
+function tentarDeNovo(): void {
+    router.post(`${base.value}/tentar-de-novo`, {}, { preserveScroll: true });
+}
+
+function ligarModulo(chave: string, ligado: boolean): void {
+    router.put(
+        `${base.value}/modulos/${chave}`,
+        { ligado },
+        { preserveScroll: true },
+    );
+}
+
+const corDaSituacao = computed(
+    () =>
+        ({
+            ativada: 'success',
+            antiga: 'neutral',
+            em_andamento: 'soft',
+            falhou: 'danger',
+            nao_ativada: 'secondary',
+        })[c.value.situacao] as
+            | 'success'
+            | 'neutral'
+            | 'soft'
+            | 'danger'
+            | 'secondary',
+);
+
+function iconeDoPasso(passo: PassoDaAtivacao) {
+    return {
+        pendente: CircleDashed,
+        em_andamento: LoaderCircle,
+        feito: CircleCheck,
+        falhou: CircleAlert,
+        desfeito: Undo2,
+    }[passo.situacao];
+}
+
+function corDoPasso(passo: PassoDaAtivacao): string {
+    return {
+        pendente: 'text-muted-foreground',
+        em_andamento: 'text-primary animate-spin',
+        feito: 'text-money-income',
+        falhou: 'text-destructive',
+        desfeito: 'text-aviso',
+    }[passo.situacao];
+}
+</script>
+
+<template>
+    <div class="space-y-4" :data-test="prefixo">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            <Badge :variant="corDaSituacao" data-test="situacao-da-ativacao">{{
+                c.situacaoRotulo
+            }}</Badge>
+            <Badge v-if="c.demonstracao" variant="warning">Demonstração</Badge>
+            <span v-if="c.ativadaEm" class="text-xs text-muted-foreground"
+                >ativada em {{ dataEHora(c.ativadaEm) }}</span
+            >
+            <span
+                v-if="c.situacao === 'antiga'"
+                class="text-xs text-muted-foreground"
+                >Já existe no sistema, ligada à mão. Ativar adota a empresa
+                (nada do que é dela é apagado).</span
+            >
+        </div>
+
+        <p
+            v-if="c.erroNoEnvio"
+            class="rounded-md border border-aviso/30 bg-aviso-suave px-3 py-2 text-sm"
+        >
+            O último envio ao sistema não chegou: {{ c.erroNoEnvio }}
+        </p>
+
+        <div
+            v-if="temIdentificador || pedeAdministrador"
+            class="grid gap-4 sm:grid-cols-2"
+        >
+            <Campo
+                v-if="temIdentificador"
+                rotulo="Identificador no sistema"
+                :para="`${prefixo}-identificador`"
+                :erro="form.errors.identificador"
+                :ajuda="
+                    c.antesDaAtivacao
+                        ? `Como ${sistema.nome} chama a empresa (no endereço e no banco). Minúsculas, números e hífen. Muda só antes da ativação.`
+                        : `Como ${sistema.nome} chama a empresa. Não muda depois da ativação.`
+                "
+            >
+                <Input
+                    v-if="
+                        c.antesDaAtivacao &&
+                        podeEditar &&
+                        c.situacao !== 'antiga'
+                    "
+                    :id="`${prefixo}-identificador`"
+                    v-model="form.identificador"
+                    maxlength="40"
+                    class="font-mono"
+                    data-test="identificador"
+                />
+                <p
+                    v-else
+                    :id="`${prefixo}-identificador`"
+                    class="flex h-10 items-center font-mono text-sm"
+                    data-test="identificador"
+                >
+                    {{ c.identificador ?? '—' }}
+                </p>
+            </Campo>
+
+            <fieldset
+                v-if="pedeAdministrador && c.antesDaAtivacao && podeEditar"
+                class="grid gap-3 sm:col-span-2 sm:grid-cols-2"
+            >
+                <legend class="mb-1 text-sm font-medium">
+                    Primeiro administrador da empresa em {{ sistema.nome }}
+                </legend>
+                <Campo
+                    rotulo="Nome"
+                    :para="`${prefixo}-adm-nome`"
+                    :erro="form.errors['administrador.nome']"
+                >
+                    <Input
+                        :id="`${prefixo}-adm-nome`"
+                        v-model="form.administrador.nome"
+                        maxlength="120"
+                    />
+                </Campo>
+                <Campo
+                    rotulo="E-mail"
+                    :para="`${prefixo}-adm-email`"
+                    :erro="form.errors['administrador.email']"
+                    ajuda="Recebe o convite para criar a senha."
+                >
+                    <Input
+                        :id="`${prefixo}-adm-email`"
+                        v-model="form.administrador.email"
+                        type="email"
+                    />
+                </Campo>
+            </fieldset>
+        </div>
+
+        <label
+            v-if="temIdentificador && c.antesDaAtivacao && podeEditar"
+            class="flex items-start gap-3 rounded-md border border-border p-3 text-sm"
+        >
+            <input
+                v-model="form.demonstracao"
+                type="checkbox"
+                class="mt-0.5 size-4 accent-primary"
+                data-test="demonstracao"
+            />
+            <span>
+                <span class="font-medium">Demonstração</span>
+                <span class="block text-xs text-muted-foreground">
+                    A empresa nasce com uma base de dados falsos. Enquanto
+                    estiver ligada, o sistema mostra uma faixa no alto e a marca
+                    "DEMONSTRAÇÃO" em toda a tela, e nunca envia WhatsApp nem
+                    e-mail de verdade. Só muda antes da ativação.
+                </span>
+            </span>
+        </label>
+
+        <div v-if="podeEditar" class="flex flex-wrap items-center gap-2">
+            <Button
+                v-if="
+                    temIdentificador &&
+                    c.antesDaAtivacao &&
+                    c.situacao !== 'antiga'
+                "
+                variant="outline"
+                size="sm"
+                :disabled="form.processing"
+                @click="salvar"
+                >Salvar</Button
+            >
+            <Button
+                v-if="podeAtivar"
+                size="sm"
+                :disabled="form.processing || !!falta"
+                data-test="ativar"
+                @click="ativar"
+                ><Play /> Ativar</Button
+            >
+            <Button
+                v-if="c.podeTentarDeNovo"
+                size="sm"
+                :disabled="!!falta"
+                data-test="tentar-de-novo"
+                @click="tentarDeNovo"
+                ><RotateCcw /> Tentar de novo</Button
+            >
+            <span
+                v-if="falta && c.antesDaAtivacao && c.ligado"
+                class="text-xs text-muted-foreground"
+                >{{ falta }}</span
+            >
+        </div>
+        <InputError
+            :message="
+                (form.errors as Record<string, string | undefined>).ativar
+            "
+        />
+
+        <div
+            v-if="c.ativacao"
+            class="rounded-md border border-border"
+            data-test="passos"
+        >
+            <p
+                class="border-b border-border px-3 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+            >
+                Ativação de {{ dataEHora(c.ativacao.iniciadaEm) }}
+            </p>
+            <ol class="divide-y divide-border">
+                <li
+                    v-for="p in c.ativacao.passos"
+                    :key="p.chave"
+                    class="flex items-start gap-3 px-3 py-2 text-sm"
+                    :data-test="`passo-${p.chave}`"
+                >
+                    <component
+                        :is="iconeDoPasso(p)"
+                        :class="cn('mt-0.5 size-4 shrink-0', corDoPasso(p))"
+                        aria-hidden="true"
+                    />
+                    <span class="min-w-0 flex-1">
+                        <span class="font-medium">{{ p.nome }}</span>
+                        <span class="ml-2 text-xs text-muted-foreground">{{
+                            p.rotulo
+                        }}</span>
+                        <span
+                            v-if="p.mensagem"
+                            class="block text-xs break-words text-muted-foreground"
+                            >{{ p.mensagem }}</span
+                        >
+                    </span>
+                </li>
+            </ol>
+        </div>
+
+        <div v-if="c.modulos.length" class="space-y-2">
+            <p class="text-sm font-medium">Módulos de {{ sistema.nome }}</p>
+            <p class="text-xs text-muted-foreground">
+                Todos nascem ligados. O módulo desligado some das telas do
+                sistema para esta empresa.{{
+                    c.situacao === 'ativada'
+                        ? ' A mudança vai na hora para o sistema.'
+                        : ''
+                }}
+            </p>
+            <ul class="grid gap-2 sm:grid-cols-2">
+                <li
+                    v-for="m in c.modulos"
+                    :key="m.chave"
+                    class="flex items-start gap-3 rounded-md border border-border px-3 py-2"
+                    :data-test="`modulo-${m.chave}`"
+                >
+                    <input
+                        :id="`${prefixo}-modulo-${m.chave}`"
+                        type="checkbox"
+                        class="mt-0.5 size-4 shrink-0 accent-primary"
+                        :checked="m.ligado"
+                        :disabled="!podeEditar || ativando"
+                        @change="
+                            ligarModulo(
+                                m.chave,
+                                ($event.target as HTMLInputElement).checked,
+                            )
+                        "
+                    />
+                    <label
+                        :for="`${prefixo}-modulo-${m.chave}`"
+                        class="min-w-0 text-sm"
+                    >
+                        <span class="font-medium">{{ m.nome }}</span>
+                        <span
+                            v-if="m.descricao"
+                            class="block text-xs text-muted-foreground"
+                            >{{ m.descricao }}</span
+                        >
+                    </label>
+                </li>
+            </ul>
+        </div>
+    </div>
+</template>

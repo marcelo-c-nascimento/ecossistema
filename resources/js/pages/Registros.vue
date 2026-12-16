@@ -74,7 +74,7 @@ function buscar(): void {
                             {{ dataEHora(r.quando) }}
                         </td>
                         <td class="whitespace-nowrap">{{ r.autor }}</td>
-                        <td>{{ r.descricao }}</td>
+                        <td class="min-w-64">{{ r.descricao }}</td>
                         <td class="font-mono text-xs text-muted-foreground">
                             {{ r.acao }}
                         </td>

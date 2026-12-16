@@ -10,8 +10,12 @@ defineProps<{
 }>();
 </script>
 
+<!--
+    Rótulo, campo, ajuda e erro. "content-start": na mesma linha da grade, a ajuda (ou o erro) de
+    um campo não empurra o campo do vizinho; todos ficam alinhados pelo rótulo.
+-->
 <template>
-    <div class="grid gap-1.5">
+    <div class="grid content-start gap-1.5">
         <Label :for="para">{{ rotulo }}</Label>
         <slot />
         <p v-if="ajuda && !erro" class="text-xs text-muted-foreground">
