@@ -1,0 +1,529 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Identidade visual do Conectus: a mesma família do Encorpus (tokens, escala e componentes).
+
+  A ficha de tema (docs/FICHA-DE-TEMA.md, resources/js/lib/fichaDeTema.ts) põe por cima destas
+  variáveis o modo, as cores, as fontes, o arredondamento e os espaçamentos do sistema ligado
+  (embutido) ou os do próprio Conectus (sozinho). Sem a cor na ficha, valem as --empresa-*
+  (as cores da empresa, de resources/js/lib/tokensDaEmpresa.ts, com contraste AA) e, sem elas,
+  o padrão depois da vírgula.
+*/
+
+@theme inline {
+    /* A ficha traz a pilha inteira; sem ela, a do Conectus. */
+    --font-sans: var(
+        --fonte-do-texto,
+        var(--font-figtree),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        sans-serif,
+        'Apple Color Emoji',
+        'Segoe UI Emoji',
+        'Segoe UI Symbol',
+        'Noto Color Emoji'
+    );
+    --font-display: var(
+        --fonte-do-titulo,
+        var(--font-newsreader),
+        Georgia,
+        'Times New Roman',
+        serif
+    );
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary-soft: var(--primary-soft);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-erro: var(--erro);
+    --color-erro-suave: var(--erro-suave);
+    --color-aviso: var(--aviso);
+    --color-aviso-suave: var(--aviso-suave);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-muted: var(--sidebar-muted-foreground);
+
+    --color-money-income: var(--money-income);
+    --color-money-income-soft: var(--money-income-soft);
+    --color-money-expense: var(--money-expense);
+    --color-money-expense-soft: var(--money-expense-soft);
+    --color-money-neutral: var(--money-neutral);
+    --color-money-neutral-soft: var(--money-neutral-soft);
+
+    --shadow-xs: var(--sombra-xs);
+    --shadow-sm: var(--sombra-sm);
+    --shadow-md: var(--sombra-md);
+    --shadow-lg: var(--sombra-lg);
+    --shadow-focus: var(--sombra-foco);
+
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --animate-fade-in-up: fade-in-up 320ms var(--ease-smooth) both;
+    --animate-fade-in: fade-in 240ms var(--ease-out) both;
+    --animate-scale-in: scale-in 180ms var(--ease-out) both;
+    --animate-shimmer: shimmer 1.6s linear infinite;
+    --animate-pulse-soft: pulse-soft 2.4s ease-in-out infinite;
+    /*
+     * Sino com aviso novo: a borda (2 px) e o fundo alternam entre as cores normais e o
+     * vermelho de alerta (o fundo no tom claro, mantendo o contraste do ícone e do número).
+     */
+    --animate-destaque-do-sino: destaque-do-sino 2s ease-in-out infinite;
+
+    @keyframes fade-in-up {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+
+    @keyframes scale-in {
+        from {
+            opacity: 0;
+            transform: scale(0.97);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    @keyframes shimmer {
+        0% {
+            background-position: -200% 0;
+        }
+        100% {
+            background-position: 200% 0;
+        }
+    }
+
+    @keyframes destaque-do-sino {
+        0%,
+        100% {
+            border-color: var(--color-input);
+            background-color: var(--color-card);
+        }
+        50% {
+            border-color: var(--color-erro);
+            background-color: var(--color-erro-suave);
+        }
+    }
+
+    @keyframes pulse-soft {
+        0%,
+        100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.5;
+        }
+    }
+}
+
+:root {
+    --background: hsl(190 43% 97%);
+    --foreground: hsl(214 30% 22%);
+
+    --card: hsl(0 0% 100%);
+    --card-foreground: hsl(214 30% 22%);
+
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(214 30% 22%);
+
+    --primary: var(--empresa-primary, hsl(190 60% 32%));
+    --primary-foreground: var(--empresa-primary-foreground, hsl(0 0% 100%));
+    --primary-soft: var(--empresa-primary-soft, hsl(191 44% 92%));
+
+    --secondary: hsl(207 31% 93%);
+    --secondary-foreground: hsl(214 30% 22%);
+
+    --muted: hsl(199 26% 94%);
+    --muted-foreground: hsl(211 18% 41%);
+
+    --accent: var(--empresa-accent, hsl(9 100% 95%));
+    --accent-foreground: hsl(214 30% 22%);
+
+    --destructive: hsl(5 52% 47%);
+    --destructive-foreground: hsl(0 0% 100%);
+
+    /*
+     * Estado dos campos (MensagemDoCampo.vue e o contorno de erro/aviso). Fixos, como o dinheiro:
+     * não seguem a cor da empresa. O aviso tem os valores do âmbar, mas é um token próprio
+     * (a paleta das especialidades pode mudar sem mexer nos avisos). Contraste AA conferido
+     * em estadoDoCampo.test.ts.
+     */
+    --erro: hsl(5 52% 40%);
+    --erro-suave: hsl(5 70% 96%);
+    --aviso: hsl(32 62% 32%);
+    --aviso-suave: hsl(40 72% 93%);
+    /* Placeholder: instrução, bem mais clara que o texto digitado, ainda com AA (4,6:1 no card). */
+    --placeholder: hsl(207 12% 46%);
+
+    --border: hsl(202 22% 88%);
+    /* Mais escura que no protótipo (205 16% 66%) para chegar a 3:1 contra o card. */
+    --input: hsl(205 16% 55%);
+    --ring: var(--primary);
+
+    --radius: 0.875rem;
+
+    /* Ficha de tema: o respiro em volta do conteúdo embutido e a distância entre as seções. */
+    --pagina-respiro: 1.5rem;
+    --secoes-distancia: 1.5rem;
+
+    --sidebar: hsl(214 30% 22%);
+    --sidebar-foreground: hsl(190 43% 97%);
+    --sidebar-primary: var(--empresa-sidebar-primary, hsl(191 52% 68%));
+    --sidebar-primary-foreground: hsl(214 32% 14%);
+    --sidebar-accent: hsl(205 26% 24%);
+    --sidebar-accent-foreground: hsl(190 43% 97%);
+    --sidebar-border: hsl(205 20% 33%);
+    --sidebar-ring: var(--sidebar-primary);
+    --sidebar-muted-foreground: hsl(202 20% 74%);
+
+    --chart-1: var(--primary);
+    --chart-2: hsl(169 64% 27%);
+    --chart-3: var(--empresa-chart-3, hsl(4 71% 64%));
+    --chart-4: hsl(35 52% 42%);
+    --chart-5: hsl(214 30% 32%);
+
+    /* Paleta das especialidades (texto e fundo suave). */
+
+    /* Apelidos usados pelos componentes do protótipo. */
+
+    --money-income: hsl(170 58% 30%);
+    --money-income-soft: hsl(168 31% 94%);
+    --money-expense: hsl(5 52% 42%);
+    --money-expense-soft: hsl(9 100% 95%);
+    --money-neutral: hsl(211 18% 41%);
+    --money-neutral-soft: hsl(207 31% 93%);
+
+    --gradient-brand: var(
+        --empresa-gradient-brand,
+        linear-gradient(135deg, hsl(190 60% 32%) 0%, hsl(198 46% 22%) 100%)
+    );
+    --gradient-brand-foreground: var(
+        --empresa-gradient-brand-foreground,
+        hsl(0 0% 100%)
+    );
+    --gradient-surface: linear-gradient(
+        180deg,
+        hsl(0 0% 100%) 0%,
+        hsl(197 30% 96%) 100%
+    );
+    --gradient-sidebar: linear-gradient(
+        180deg,
+        hsl(214 30% 24%) 0%,
+        hsl(214 34% 18%) 100%
+    );
+    --gradient-skeleton: linear-gradient(
+        90deg,
+        hsl(200 22% 92%) 0%,
+        hsl(197 30% 96%) 50%,
+        hsl(200 22% 92%) 100%
+    );
+    --gradient-hero: radial-gradient(
+        120% 120% at 15% 10%,
+        hsl(214 30% 24%) 0%,
+        hsl(214 34% 19%) 45%,
+        hsl(214 36% 15%) 100%
+    );
+
+    --sombra-xs: 0 1px 2px 0 hsl(214 30% 22% / 0.05);
+    --sombra-sm:
+        0 1px 3px 0 hsl(214 30% 22% / 0.07),
+        0 1px 2px -1px hsl(214 30% 22% / 0.05);
+    --sombra-md:
+        0 4px 12px -2px hsl(214 30% 22% / 0.09),
+        0 2px 4px -2px hsl(214 30% 22% / 0.05);
+    --sombra-lg:
+        0 12px 28px -6px hsl(214 30% 22% / 0.13),
+        0 4px 8px -4px hsl(214 30% 22% / 0.06);
+    --sombra-foco: 0 0 0 3px
+        color-mix(in oklab, var(--primary) 30%, transparent);
+}
+
+/* Equivalentes escuros: o protótipo não tem modo escuro; todos os pares passam no AA. */
+.dark {
+    --background: hsl(214 32% 10%);
+    --foreground: hsl(190 33% 95%);
+
+    --card: hsl(214 30% 13%);
+    --card-foreground: hsl(190 33% 95%);
+
+    --popover: hsl(214 30% 14%);
+    --popover-foreground: hsl(190 33% 95%);
+
+    --primary: var(--empresa-primary-escuro, hsl(191 52% 62%));
+    --primary-foreground: var(
+        --empresa-primary-foreground-escuro,
+        hsl(214 32% 10%)
+    );
+    --primary-soft: var(--empresa-primary-soft-escuro, hsl(191 40% 18%));
+
+    --secondary: hsl(214 22% 20%);
+    --secondary-foreground: hsl(190 33% 95%);
+
+    --muted: hsl(214 22% 17%);
+    --muted-foreground: hsl(205 18% 70%);
+
+    --accent: var(--empresa-accent-escuro, hsl(6 40% 20%));
+    --accent-foreground: hsl(190 33% 95%);
+
+    --destructive: hsl(5 65% 62%);
+    --destructive-foreground: hsl(214 32% 10%);
+
+    --erro: hsl(5 65% 68%);
+    --erro-suave: hsl(5 35% 17%);
+    --aviso: hsl(35 65% 62%);
+    --aviso-suave: hsl(35 40% 17%);
+    --placeholder: hsl(207 12% 56%);
+
+    --border: hsl(214 20% 24%);
+    --input: hsl(214 16% 46%);
+
+    --sidebar: hsl(214 34% 12%);
+    --sidebar-accent: hsl(214 26% 19%);
+    --sidebar-border: hsl(214 22% 22%);
+    --sidebar-muted-foreground: hsl(202 20% 70%);
+
+    --chart-2: hsl(169 50% 48%);
+    --chart-4: hsl(35 60% 58%);
+    --chart-5: hsl(214 20% 62%);
+
+    --money-income: hsl(165 50% 58%);
+    --money-income-soft: hsl(168 40% 15%);
+    --money-expense: hsl(6 70% 70%);
+    --money-expense-soft: hsl(6 40% 19%);
+    --money-neutral: hsl(205 18% 72%);
+    --money-neutral-soft: hsl(214 22% 20%);
+
+    --gradient-surface: linear-gradient(
+        180deg,
+        hsl(214 30% 14%) 0%,
+        hsl(214 30% 12%) 100%
+    );
+    --gradient-sidebar: linear-gradient(
+        180deg,
+        hsl(214 34% 13%) 0%,
+        hsl(214 36% 10%) 100%
+    );
+    --gradient-skeleton: linear-gradient(
+        90deg,
+        hsl(214 22% 17%) 0%,
+        hsl(214 22% 21%) 50%,
+        hsl(214 22% 17%) 100%
+    );
+
+    --sombra-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.25);
+    --sombra-sm:
+        0 1px 3px 0 hsl(0 0% 0% / 0.3), 0 1px 2px -1px hsl(0 0% 0% / 0.25);
+    --sombra-md:
+        0 4px 12px -2px hsl(0 0% 0% / 0.35), 0 2px 4px -2px hsl(0 0% 0% / 0.25);
+    --sombra-lg:
+        0 12px 28px -6px hsl(0 0% 0% / 0.45), 0 4px 8px -4px hsl(0 0% 0% / 0.3);
+}
+
+/*
+  Embutido (a ficha manda): o Conectus não tem fundo, moldura nem sombra próprios; o fundo é o
+  da página do sistema. Com a altura que acompanha o conteúdo (encaixe.altura = "conteudo"), o
+  sistema estica o quadro e a rolagem é só a dele: o que é fixo na tela (diálogos, gavetas e
+  avisos) vai para a parte do quadro que a pessoa está vendo (--janela-topo e --janela-altura,
+  mandadas pelo sistema).
+*/
+html[data-embutido] {
+    color-scheme: light;
+}
+
+html[data-embutido].dark {
+    color-scheme: dark;
+}
+
+html[data-altura='conteudo'],
+html[data-altura='conteudo'] body {
+    overflow: hidden;
+}
+
+html[data-altura='conteudo'] [data-slot='dialog-content'] {
+    top: calc(
+        var(--janela-topo, 0px) + var(--janela-altura, 100vh) / 2
+    ) !important;
+    max-height: calc(var(--janela-altura, 100vh) - 2rem);
+    overflow-y: auto;
+}
+
+html[data-altura='conteudo'] [data-slot='sheet-content'] {
+    top: var(--janela-topo, 0px) !important;
+    bottom: auto !important;
+    height: var(--janela-altura, 100vh) !important;
+}
+
+html[data-altura='conteudo'] [data-sonner-toaster] {
+    top: calc(var(--janela-topo, 0px) + 1rem) !important;
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background font-sans text-foreground antialiased;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+        @apply font-display;
+    }
+
+    ::selection {
+        background: color-mix(in oklab, var(--primary) 20%, transparent);
+    }
+
+    /*
+     * Mãozinha em tudo o que é clicável (regra do sistema). O Tailwind v4 tirou o
+     * cursor: pointer que os navegadores davam ao <button>, e elementos com @click não
+     * semânticos nunca tiveram: marque-os com data-clicavel (ou role="button"/"link").
+     * Na camada base e com :where() (especificidade zero): qualquer classe cursor-* de um
+     * componente (arrastar, redimensionar, texto) continua valendo por cima.
+     */
+    :where(
+        a[href],
+        button:not(:disabled),
+        summary,
+        select:not(:disabled),
+        label[for],
+        label:has(> input[type='checkbox'], > input[type='radio']),
+        input:is(
+                [type='checkbox'],
+                [type='radio'],
+                [type='file'],
+                [type='color'],
+                [type='range'],
+                [type='submit'],
+                [type='button'],
+                [type='reset']
+            ):not(:disabled),
+        [role='button'],
+        [role='link'],
+        [role='tab'],
+        [role='menuitem'],
+        [role='menuitemcheckbox'],
+        [role='menuitemradio'],
+        [role='option'],
+        [role='checkbox'],
+        [role='radio'],
+        [role='switch'],
+        [data-clicavel]
+    ) {
+        cursor: pointer;
+    }
+
+    /* Desabilitado: o mesmo cursor-not-allowed que os campos e o Button já usam. */
+    :where(
+        :disabled,
+        [aria-disabled='true'],
+        [data-disabled]:not([data-disabled='false'])
+    ) {
+        cursor: not-allowed;
+    }
+}
+
+/*
+ * Escolher arquivo: o botão do campo sempre com cara de botão, em todo campo de arquivo (o
+ * preflight do Tailwind tira a borda e o fundo, e sobrava só o texto "Escolher arquivo"). Fora
+ * das camadas de propósito: vale por cima das classes de cada tela, no mesmo padrão em todas.
+ */
+input[type='file'] {
+    cursor: pointer;
+}
+
+input[type='file']::file-selector-button {
+    margin-right: 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 0.375rem);
+    background-color: var(--card);
+    color: var(--card-foreground);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    cursor: pointer;
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+input[type='file']:hover::file-selector-button {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+}
+
+input[type='file']:disabled::file-selector-button {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
