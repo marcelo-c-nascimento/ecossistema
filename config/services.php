@@ -51,6 +51,9 @@ return [
         'timeout' => (int) env('ECOSSISTEMA_TIMEOUT', 15),
         'espera_da_criacao' => (int) env('ECOSSISTEMA_ESPERA_DA_CRIACAO', 180),
         'intervalo_da_espera' => (int) env('ECOSSISTEMA_INTERVALO_DA_ESPERA', 3),
+        // Só para desenvolvimento: "nome=endereço,..." atende um nome por outro endereço, mantendo o
+        // cabeçalho Host (o curl manda todo *.localhost para o próprio contêiner).
+        'redirecionar_nomes' => (string) env('ECOSSISTEMA_REDIRECIONAR_NOMES', ''),
     ],
 
 ];

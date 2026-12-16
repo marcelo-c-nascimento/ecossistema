@@ -79,6 +79,7 @@ class ClienteDoSistema
         $url = rtrim((string) $this->sistema->endereco_da_api, '/').'/'.ltrim($caminho, '/');
         $cru = $corpo === null ? '' : (string) json_encode($corpo === [] ? new \stdClass : $corpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $timestamp = now()->getTimestamp();
+        [$url, $host] = self::redirecionar($url);
 
         $pedido = Http::timeout((int) config('services.ecossistema.timeout', 15))
             ->connectTimeout(5)
@@ -87,6 +88,10 @@ class ClienteDoSistema
                 'X-Ecossistema-Timestamp' => (string) $timestamp,
                 'X-Ecossistema-Assinatura' => self::assinatura((string) $this->sistema->segredo_da_api, $timestamp, $cru),
             ]);
+
+        if ($host !== null) {
+            $pedido = $pedido->withHeaders(['Host' => $host]);
+        }
 
         try {
             $resposta = $corpo === null
@@ -97,6 +102,29 @@ class ClienteDoSistema
         }
 
         return $this->ler($resposta);
+    }
+
+    /**
+     * O endereço com o nome trocado pelo de ECOSSISTEMA_REDIRECIONAR_NOMES, se houver, e o nome
+     * original para o cabeçalho Host (só desenvolvimento).
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    public static function redirecionar(string $url): array
+    {
+        $nome = (string) parse_url($url, PHP_URL_HOST);
+
+        foreach (array_filter(array_map('trim', explode(',', (string) config('services.ecossistema.redirecionar_nomes')))) as $par) {
+            [$de, $para] = array_pad(array_map('trim', explode('=', $par, 2)), 2, '');
+
+            if ($de !== '' && $para !== '' && strcasecmp($de, $nome) === 0) {
+                $porta = parse_url($url, PHP_URL_PORT);
+
+                return [(string) preg_replace('#^(\w+://)[^/:]+#', '${1}'.$para, $url), $nome.($porta ? ':'.$porta : '')];
+            }
+        }
+
+        return [$url, null];
     }
 
     /** @return array<string, mixed> */

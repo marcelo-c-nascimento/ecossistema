@@ -195,3 +195,15 @@ it('adds, edits and removes a module by hand', function () {
 it('builds the signature exactly as the contract says', function () {
     expect(ClienteDoSistema::assinatura('s', 1700000000, '{"a":1}'))->toBe('sha256='.hash_hmac('sha256', '1700000000.{"a":1}', 's'));
 });
+
+it('sends a name to another address only when configured, keeping the Host header', function () {
+    expect(ClienteDoSistema::redirecionar('http://plataforma.localhost/ecossistema/v1/estado'))
+        ->toBe(['http://plataforma.localhost/ecossistema/v1/estado', null]);
+
+    config(['services.ecossistema.redirecionar_nomes' => 'outro.test=x.test, plataforma.localhost=host.docker.internal']);
+
+    expect(ClienteDoSistema::redirecionar('http://plataforma.localhost/ecossistema/v1/estado'))
+        ->toBe(['http://host.docker.internal/ecossistema/v1/estado', 'plataforma.localhost'])
+        ->and(ClienteDoSistema::redirecionar('http://plataforma.localhost:8080/x'))
+        ->toBe(['http://host.docker.internal:8080/x', 'plataforma.localhost:8080']);
+});
