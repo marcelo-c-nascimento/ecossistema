@@ -162,3 +162,23 @@ it('previews and writes from the screen, and only the administrator runs and che
         ->where('abertas', DivergenciaDaImportacao::query()->whereNull('conferida_em')->count()));
     $this->actingAs($admin)->get('/importacao?ver=todas&ordenar=tipo')->assertInertia(fn ($p) => $p->where('filtro', 'todas')->where('lista.ordenar', 'tipo'));
 });
+
+it('matches the host connection by the external identifier of the link, not only by the company code', function () {
+    Http::fake(function (Request $r) {
+        if (str_starts_with($r->url(), 'http://encorpus.test/ecossistema/v1/empresas')) {
+            return Http::response(['empresas' => [
+                empresaDaApi('aurora', 'Clínica Aurora', ['subsistemas' => ['conectus' => ['ligado' => true, 'empresa' => 'aurora-externo', 'ativa' => true]]]),
+            ]]);
+        }
+
+        return Http::response(['empresas' => [
+            empresaDaApi('aurora-no-conectus', 'Clínica Aurora', ['ligacoes' => [['sistema' => 'encorpus', 'identificador_externo' => 'aurora-externo', 'ativa' => true, 'principal' => true]]]),
+        ]]);
+    });
+
+    $this->artisan('ecossistema:importar', ['--sim' => true])->assertSuccessful();
+
+    expect(Empresa::query()->count())->toBe(1)
+        ->and(Contratacao::query()->whereHas('sistema', fn ($q) => $q->where('codigo', 'conectus'))->value('identificador'))->toBe('aurora-no-conectus')
+        ->and(DivergenciaDaImportacao::query()->pluck('descricao')->all())->toBe([]);
+});

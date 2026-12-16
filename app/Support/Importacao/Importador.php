@@ -188,7 +188,7 @@ class Importador
                     $empresaNoSub = is_string($info['empresa'] ?? null) ? $info['empresa'] : null;
 
                     if ($empresaNoSub !== null && $empresaNoSub !== '') {
-                        $reivindicadas[$sub][$empresaNoSub] = [$hospedeiro, (string) $id];
+                        $reivindicadas[$sub][$this->empresaNoSubsistema((string) $sub, (string) $hospedeiro, $empresaNoSub)] = [$hospedeiro, (string) $id];
                     }
                 }
             }
@@ -285,6 +285,7 @@ class Importador
                         continue;
                     }
 
+                    $empresaNoSub = $this->empresaNoSubsistema($codigoDoSub, $codigoDoHospedeiro, $empresaNoSub);
                     $doSub = $this->porSistema[$codigoDoSub][$empresaNoSub] ?? null;
 
                     if (isset($this->porSistema[$codigoDoSub]) && $doSub === null) {
@@ -305,6 +306,40 @@ class Importador
                 }
             }
         }
+    }
+
+    /**
+     * A empresa do subsistema que a conexão do hospedeiro aponta. A conexão guarda o identificador
+     * que o subsistema usa para o hospedeiro (o identificador externo da ligação), que pode ser
+     * diferente do identificador da empresa no subsistema: vale a empresa com esse identificador
+     * externo numa ligação (primeiro a que é com o próprio hospedeiro); sem nenhuma, o próprio
+     * identificador.
+     */
+    private function empresaNoSubsistema(string $sub, string $hospedeiro, string $externo): string
+    {
+        $empresas = $this->porSistema[$sub] ?? [];
+
+        if (isset($empresas[$externo])) {
+            return $externo;
+        }
+
+        $achada = null;
+
+        foreach ($empresas as $id => $e) {
+            foreach (is_array($e['ligacoes'] ?? null) ? $e['ligacoes'] : [] as $ligacao) {
+                if (! is_array($ligacao) || ($ligacao['identificador_externo'] ?? null) !== $externo) {
+                    continue;
+                }
+
+                if (($ligacao['sistema'] ?? null) === $hospedeiro) {
+                    return (string) $id;
+                }
+
+                $achada ??= (string) $id;
+            }
+        }
+
+        return $achada ?? $externo;
     }
 
     /**
@@ -329,10 +364,13 @@ class Importador
 
             if (! isset($this->sistemas[$outro])) {
                 $this->divergencia('sistema_desconhecido', $sistema->codigo, $id, null, "{$sistema->nome}: {$this->nomeDe($e)} está ligada a \"{$outro}\", que não está cadastrado em Sistemas.");
-            } elseif (isset($this->porSistema[$outro]) && ! isset($this->porSistema[$outro][$externo])) {
-                $this->divergencia('ligacao_sem_empresa', $sistema->codigo, $id, null, "{$sistema->nome}: {$this->nomeDe($e)} ({$id}) está ligada a {$nomeDoOutro} {$externo}, que o {$nomeDoOutro} não tem.");
-            } elseif (isset($this->porSistema[$outro]) && ($reivindicadas[$sistema->codigo][$id] ?? null) !== [$outro, $externo]) {
-                $this->divergencia('ligacao_de_um_lado', $sistema->codigo, $id, null, "{$sistema->nome}: {$this->nomeDe($e)} ({$id}) está ligada a {$nomeDoOutro} {$externo}, mas lá não há a conexão de volta.");
+            } elseif (isset($this->porSistema[$outro]) && ($reivindicadas[$sistema->codigo][$id][0] ?? null) !== $outro) {
+                // O identificador externo é a chave combinada dos dois lados (a conexão do outro
+                // sistema guarda a mesma): sem conexão de volta, ou o outro tem a empresa com esse
+                // identificador e não se ligou, ou não a tem.
+                isset($this->porSistema[$outro][$externo])
+                    ? $this->divergencia('ligacao_de_um_lado', $sistema->codigo, $id, null, "{$sistema->nome}: {$this->nomeDe($e)} ({$id}) está ligada a {$nomeDoOutro} {$externo}, mas lá não há a conexão de volta.")
+                    : $this->divergencia('ligacao_sem_empresa', $sistema->codigo, $id, null, "{$sistema->nome}: {$this->nomeDe($e)} ({$id}) está ligada a {$nomeDoOutro} {$externo}, que nenhuma empresa do {$nomeDoOutro} usa na conexão.");
             }
 
             if (($ligacao['ativa'] ?? true) === false) {
