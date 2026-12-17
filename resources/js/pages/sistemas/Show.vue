@@ -8,6 +8,7 @@ import ConexaoDoSistema from '@/components/ecossistema/ConexaoDoSistema.vue';
 import type { ModuloDoSistema } from '@/components/ecossistema/FormularioDoModulo.vue';
 import FormularioDoModulo from '@/components/ecossistema/FormularioDoModulo.vue';
 import FormularioDoSistema from '@/components/ecossistema/FormularioDoSistema.vue';
+import PlataformaNoSistema from '@/components/ecossistema/PlataformaNoSistema.vue';
 import RodapeDaLista from '@/components/listas/RodapeDaLista.vue';
 import TituloDaColuna from '@/components/listas/TituloDaColuna.vue';
 import InputError from '@/components/InputError.vue';
@@ -246,6 +247,13 @@ async function excluir(): Promise<void> {
             :pode-editar="administrador"
         />
     </CardDeSecao>
+
+    <PlataformaNoSistema
+        v-if="sistema.estado && sistema.temSegredo"
+        :sistema="sistema"
+        :caracteristicas="sistema.estado.caracteristicas"
+        :pode-editar="administrador"
+    />
 
     <CardDeSecao
         v-if="!sistema.soServico"

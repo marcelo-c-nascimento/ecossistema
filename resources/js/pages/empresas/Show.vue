@@ -9,6 +9,7 @@ import type { DadosDaEmpresa } from '@/components/ecossistema/FormularioDaEmpres
 import FormularioDaEmpresa from '@/components/ecossistema/FormularioDaEmpresa.vue';
 import JanelaDeExclusao from '@/components/ecossistema/JanelaDeExclusao.vue';
 import PainelDaContratacao from '@/components/ecossistema/PainelDaContratacao.vue';
+import PlataformaNaEmpresa from '@/components/ecossistema/PlataformaNaEmpresa.vue';
 import ProgressoDaExclusao from '@/components/ecossistema/ProgressoDaExclusao.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -414,6 +415,14 @@ function hospedeiro(c: Principal) {
                 :contratacao="c"
                 :sistema="c.sistema"
                 tipo="sistema"
+                :pode-editar="administrador"
+            />
+            <PlataformaNaEmpresa
+                v-if="c.sistema.temApi && c.identificador"
+                :key="`plataforma-${c.id}-${c.situacao}`"
+                :empresa-id="empresa.id"
+                :contratacao-id="c.id"
+                :sistema-id="c.sistema.id"
                 :pode-editar="administrador"
             />
 
