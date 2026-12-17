@@ -94,8 +94,8 @@ async function aplicar(): Promise<void> {
 <template>
     <CardDeSecao
         v-if="algum"
-        :titulo="`Plataforma de ${sistema.nome}`"
-        :descricao="`O que era feito na tela da plataforma de ${sistema.nome} e vale para todas as empresas.`"
+        titulo="Plataforma"
+        :descricao="`O que vale para todas as empresas em ${sistema.nome} (antes, na tela da plataforma dele).`"
         data-test="plataforma-no-sistema"
     >
         <div class="space-y-5">
@@ -119,8 +119,8 @@ async function aplicar(): Promise<void> {
                         </template>
                         <template v-else>
                             A API do Coolify não está configurada em
-                            {{ sistema.nome }}: cada domínio novo mostra o
-                            passo para fazer à mão no Coolify.
+                            {{ sistema.nome }}: cada domínio novo mostra o passo
+                            para fazer à mão no Coolify.
                         </template>
                         <span
                             v-if="coolify.host_da_plataforma"
@@ -142,14 +142,16 @@ async function aplicar(): Promise<void> {
                         v-if="coolify.manuais"
                         class="text-xs text-muted-foreground"
                     >
-                        {{ coolify.manuais }} domínio(s) com o passo manual (veja
-                        em cada empresa › Sistemas).
+                        {{ coolify.manuais }} domínio(s) com o passo manual
+                        (veja em cada empresa › Sistemas).
                     </p>
                     <Button
                         v-if="podeEditar && coolify.configurado"
                         size="sm"
                         :variant="
-                            coolify.deploy_pendente_desde ? 'default' : 'outline'
+                            coolify.deploy_pendente_desde
+                                ? 'default'
+                                : 'outline'
                         "
                         :disabled="aplicando"
                         data-test="aplicar-no-coolify"
