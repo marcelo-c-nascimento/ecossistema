@@ -74,7 +74,7 @@ class ExclusoesController extends Controller
                 : back()->with('toast', ['type' => 'success', 'message' => 'Retirado da empresa.']);
         }
 
-        ExecutarExclusao::dispatchAfterResponse($exclusao->id);
+        ExecutarExclusao::dispatch($exclusao->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Excluindo: acompanhe os passos.']);
     }
@@ -96,7 +96,7 @@ class ExclusoesController extends Controller
 
         Exclusor::recomecar($exclusao);
         Registros::registrar('exclusao.tentar_de_novo', "Tentou de novo: {$exclusao->descricao}.", $exclusao->empresa, ['exclusao' => $exclusao->id]);
-        ExecutarExclusao::dispatchAfterResponse($exclusao->id);
+        ExecutarExclusao::dispatch($exclusao->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Continuando a exclusão do passo que parou.']);
     }
