@@ -5,17 +5,15 @@ namespace App\Http\Controllers;
 use App\Enums\SituacaoDaAtivacao;
 use App\Enums\SituacaoDaEmpresa;
 use App\Models\Contratacao;
-use App\Models\DivergenciaDaImportacao;
 use App\Models\Empresa;
-use App\Models\Importacao;
 use App\Models\Registro;
 use App\Models\Sistema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Início: a visão geral (empresas, sistemas, em que pé está a ativação de cada um, a última
- * importação e as divergências abertas) e as últimas ações.
+ * Início: a visão geral (empresas, sistemas e em que pé está a ativação de cada um) e as
+ * últimas ações.
  */
 class InicioController extends Controller
 {
@@ -24,7 +22,6 @@ class InicioController extends Controller
         $porSistema = Contratacao::query()->where('ligado', true)
             ->selectRaw('sistema_id, situacao_da_ativacao, count(distinct empresa_id) as total')
             ->groupBy('sistema_id', 'situacao_da_ativacao')->get();
-        $ultima = Importacao::query()->where('situacao', 'gravada')->latest('id')->first();
 
         return Inertia::render('Inicio', [
             'totais' => [
@@ -34,8 +31,6 @@ class InicioController extends Controller
                 'ativadas' => Contratacao::query()->where('ligado', true)->where('situacao_da_ativacao', SituacaoDaAtivacao::Ativada)->count(),
                 'antigas' => Contratacao::query()->where('ligado', true)->where('situacao_da_ativacao', SituacaoDaAtivacao::Antiga)->count(),
                 'pendentes' => Contratacao::query()->where('ligado', true)->whereIn('situacao_da_ativacao', [SituacaoDaAtivacao::NaoAtivada, SituacaoDaAtivacao::Falhou, SituacaoDaAtivacao::EmAndamento])->count(),
-                'divergencias' => DivergenciaDaImportacao::query()->whereNull('conferida_em')->count(),
-                'ultimaImportacao' => $ultima?->gravada_em?->toIso8601String(),
             ],
             'sistemas' => Sistema::query()->withCount('modulos')->orderBy('nome')->get()->map(function (Sistema $s) use ($porSistema) {
                 $linhas = $porSistema->where('sistema_id', $s->id);

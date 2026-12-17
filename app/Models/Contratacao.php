@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $sistema_id
  * @property int|null $dentro_de_id
  * @property string|null $identificador
+ * @property string|null $nome_no_sistema o nome que a empresa tem no sistema (lido na adoção)
  * @property bool $ligado
  * @property array<string, bool> $modulos só os desligados ({"chave": false})
  * @property bool $demonstracao

@@ -29,8 +29,6 @@ const props = defineProps<{
         ativadas: number;
         antigas: number;
         pendentes: number;
-        divergencias: number;
-        ultimaImportacao: string | null;
     };
     sistemas: LinhaDoSistema[];
     registros: Registro[];
@@ -56,10 +54,10 @@ const cartao =
     <CabecalhoDaPagina
         sobretitulo="Ecossistema MarkCel"
         titulo="Início"
-        descricao="O lugar único de controle dos sistemas da MarkCel: as empresas clientes, o que cada uma tem ligado e ativado, os módulos, a importação e a equipe."
+        descricao="O lugar único de controle dos sistemas da MarkCel: as empresas clientes, o que cada uma tem ligado e ativado, os módulos e a equipe."
     />
 
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link href="/empresas" :class="cartao">
             <p class="text-xs text-muted-foreground uppercase">
                 Empresas ativas
@@ -84,18 +82,6 @@ const cartao =
             <p class="text-xs text-muted-foreground">
                 {{ totais.antigas }} ligado(s) do jeito antigo ·
                 {{ totais.pendentes }} a ativar
-            </p>
-        </Link>
-        <Link href="/importacao" :class="cartao">
-            <p class="text-xs text-muted-foreground uppercase">Importação</p>
-            <p class="text-3xl font-semibold">{{ totais.divergencias }}</p>
-            <p class="text-xs text-muted-foreground">
-                divergência(s) para conferir ·
-                {{
-                    totais.ultimaImportacao
-                        ? `última em ${dataEHora(totais.ultimaImportacao)}`
-                        : 'nunca importado'
-                }}
             </p>
         </Link>
         <Link href="/sistemas" :class="cartao">

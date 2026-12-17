@@ -25,15 +25,18 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
         // Consulta (os dois papéis).
         Route::get('empresas', [Controllers\EmpresasController::class, 'index'])->name('empresas.index');
         Route::get('empresas/nova', [Controllers\EmpresasController::class, 'create'])->middleware('can:administrar')->name('empresas.create');
-        Route::get('empresas/{empresa}', [Controllers\EmpresasController::class, 'show'])->name('empresas.show');
+        Route::get('empresas/{empresa}', [Controllers\EmpresasController::class, 'show'])->name('empresas.show')
+            // A empresa que acabou de ser excluída volta para a lista.
+            ->missing(fn () => to_route('empresas.index')->with('toast', ['type' => 'info', 'message' => 'Esta empresa não existe mais (foi excluída).']));
 
         Route::get('sistemas', [Controllers\SistemasController::class, 'index'])->name('sistemas.index');
         Route::get('sistemas/novo', [Controllers\SistemasController::class, 'create'])->middleware('can:administrar')->name('sistemas.create');
         Route::get('sistemas/{sistema}', [Controllers\SistemasController::class, 'show'])->name('sistemas.show');
 
-        Route::get('importacao', [Controllers\ImportacaoController::class, 'index'])->name('importacao');
-
         Route::get('servicos/{sistema:codigo}', Controllers\ServicosController::class)->name('servicos.show');
+
+        // Os passos de uma exclusão (a tela acompanha).
+        Route::get('exclusoes/{exclusao}', [Controllers\ExclusoesController::class, 'show'])->name('exclusoes.show');
 
         Route::get('registros', Controllers\RegistrosController::class)->name('registros');
 
@@ -43,7 +46,10 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::put('empresas/{empresa}', [Controllers\EmpresasController::class, 'update'])->name('empresas.update');
             Route::put('empresas/{empresa}/suspender', [Controllers\EmpresasController::class, 'suspender'])->name('empresas.suspender');
             Route::put('empresas/{empresa}/reativar', [Controllers\EmpresasController::class, 'reativar'])->name('empresas.reativar');
-            Route::delete('empresas/{empresa}', [Controllers\EmpresasController::class, 'destroy'])->name('empresas.destroy');
+            // Excluir a empresa (ou tirar um sistema ativado) em cada sistema: prévia, confirmação e passos.
+            Route::get('empresas/{empresa}/exclusao', [Controllers\ExclusoesController::class, 'previa'])->middleware('throttle:20,1')->name('exclusoes.previa');
+            Route::post('empresas/{empresa}/exclusao', [Controllers\ExclusoesController::class, 'store'])->middleware('throttle:10,1')->name('exclusoes.store');
+            Route::post('exclusoes/{exclusao}/tentar-de-novo', [Controllers\ExclusoesController::class, 'tentarDeNovo'])->name('exclusoes.tentar');
 
             Route::post('empresas/{empresa}/sistemas', [Controllers\ContratacoesController::class, 'store'])->name('contratacoes.store');
             Route::put('empresas/{empresa}/sistemas/{contratacao}', [Controllers\ContratacoesController::class, 'update'])->name('contratacoes.update');
@@ -63,10 +69,6 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::post('sistemas/{sistema}/modulos/atualizar', [Controllers\SistemasController::class, 'atualizarModulos'])->middleware('throttle:20,1')->name('sistemas.modulos.atualizar');
             Route::put('sistemas/{sistema}/modulos/{modulo}', [Controllers\SistemasController::class, 'salvarModulo'])->name('sistemas.modulos.update');
             Route::delete('sistemas/{sistema}/modulos/{modulo}', [Controllers\SistemasController::class, 'excluirModulo'])->name('sistemas.modulos.destroy');
-
-            Route::post('importacao/previa', [Controllers\ImportacaoController::class, 'previa'])->middleware('throttle:10,1')->name('importacao.previa');
-            Route::post('importacao/{importacao}/gravar', [Controllers\ImportacaoController::class, 'gravar'])->name('importacao.gravar');
-            Route::put('importacao/divergencias/{divergencia}/conferida', [Controllers\ImportacaoController::class, 'conferir'])->name('importacao.conferir');
 
             Route::get('usuarios', [Controllers\UsuariosController::class, 'index'])->name('usuarios.index');
             Route::get('usuarios/novo', [Controllers\UsuariosController::class, 'create'])->name('usuarios.create');

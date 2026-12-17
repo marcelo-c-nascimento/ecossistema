@@ -23,6 +23,12 @@ use Throwable;
  *   ao hospedeiro e gera as credenciais (guardadas cifradas na contratação); grava a conexão no
  *   hospedeiro; testa; sincroniza.
  * - Serviço: manda ao hospedeiro o mapa de serviços atualizado.
+ *
+ * Adoção (a empresa já existe no sistema, ligada do jeito antigo): o sistema não muda nada dela,
+ * só grava o código e a marca do Ecossistema (a resposta vem com "adotada": true). O Ecossistema
+ * passa a ler de lá o nome, os módulos, a demonstração e os serviços. No subsistema cuja conexão
+ * já existe no hospedeiro, a ligação e as credenciais que já funcionam ficam como estão: nada é
+ * gerado, gravado nem sincronizado.
  */
 class Ativador
 {
@@ -186,6 +192,12 @@ class Ativador
             $administrador = $sistema->pede_administrador && $c->situacao_da_ativacao !== SituacaoDaAtivacao::Antiga && $c->dentro_de_id === null
                 ? ($ativacao->dados['administrador'] ?? null)
                 : null;
+
+            // Subsistema: a conexão que o hospedeiro já tem decide (antes de mexer em qualquer coisa).
+            if ($hospedeiro !== null) {
+                $this->conferirConexaoExistente($ativacao);
+            }
+
             try {
                 $resposta = ClienteDoSistema::para($sistema)->put('empresas/'.$c->identificador, Provisionamento::corpoDaEmpresa($c, is_array($administrador) ? $administrador : null));
             } catch (FalhaNoSistema $e) {
@@ -199,6 +211,13 @@ class Ativador
             }
 
             $ativacao->update(['dados' => [...$ativacao->dados, 'situacao_no_sistema' => $resposta['situacao'] ?? null]]);
+
+            if (($resposta['adotada'] ?? false) === true) {
+                $ativacao->update(['dados' => [...$ativacao->dados, 'adotada' => true]]);
+
+                return "Empresa {$c->identificador} adotada em {$sistema->nome}: nada dela mudou lá; ganhou o código e a marca do Ecossistema. ".$this->lerDoSistema($c, $resposta);
+            }
+
             $gerida = ($resposta['gerida_pelo_ecossistema'] ?? null) === true ? ' Gerida pelo Ecossistema.' : '';
 
             return match ($resposta['situacao'] ?? null) {
@@ -225,12 +244,104 @@ class Ativador
         $hospedeiro ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
 
         return match ($chave) {
-            'ligacao' => $this->ligar($c),
-            'conexao' => $this->gravarConexao($c),
+            'ligacao' => $this->ligar($c, $ativacao),
+            'conexao' => $this->gravarConexao($c, $ativacao),
             'teste' => $this->testar($c),
-            'sincronizar' => $this->sincronizar($c),
+            'sincronizar' => $this->sincronizar($c, $ativacao),
             default => throw new FalhaNoSistema("Passo desconhecido: {$chave}."),
         };
+    }
+
+    /**
+     * Subsistema: se o hospedeiro já tem a conexão com ele (ligada do jeito antigo), ela é
+     * adotada como está. Ligada a outra empresa do subsistema: falha antes de mexer em qualquer
+     * coisa, dizendo o identificador certo.
+     */
+    private function conferirConexaoExistente(Ativacao $ativacao): void
+    {
+        $c = $ativacao->contratacao;
+        $hospedeiro = $c->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+        $empresa = ClienteDoSistema::para($hospedeiro->sistema)->get('empresas/'.$hospedeiro->identificador);
+        $conexao = $empresa['subsistemas'][$c->sistema->codigo] ?? null;
+
+        if (! is_array($conexao) || ($conexao['ligado'] ?? false) !== true) {
+            $ativacao->update(['dados' => [...$ativacao->dados, 'conexao_existente' => false]]);
+
+            return;
+        }
+
+        $ligadaA = is_string($conexao['empresa'] ?? null) ? $conexao['empresa'] : '';
+
+        if ($ligadaA !== $c->identificador) {
+            throw new FalhaNoSistema("{$hospedeiro->sistema->nome} já está ligado à empresa \"{$ligadaA}\" em {$c->sistema->nome}. Use esse identificador para adotar a ligação que já existe (nada foi mudado).");
+        }
+
+        $ativacao->update(['dados' => [...$ativacao->dados, 'conexao_existente' => true]]);
+    }
+
+    /**
+     * Na adoção, o Ecossistema passa a ler do sistema o que lá existe: o nome que a empresa tem
+     * nele, os módulos, a demonstração e (no sistema principal) os serviços ligados dentro dele.
+     *
+     * @param  array<string, mixed>  $empresa
+     */
+    private function lerDoSistema(Contratacao $c, array $empresa): string
+    {
+        $lidos = [];
+        $atualizar = [];
+
+        if (is_string($empresa['nome'] ?? null) && trim($empresa['nome']) !== '') {
+            $atualizar['nome_no_sistema'] = mb_substr(trim($empresa['nome']), 0, 120);
+            $lidos[] = 'o nome';
+        }
+
+        if (is_array($empresa['modulos'] ?? null)) {
+            $chaves = $c->sistema->modulos->pluck('chave')->all();
+            $desligados = [];
+
+            foreach ($empresa['modulos'] as $chave => $ligado) {
+                if (in_array($chave, $chaves, true) && $ligado === false) {
+                    $desligados[$chave] = false;
+                }
+            }
+
+            $atualizar['modulos'] = $desligados;
+            $lidos[] = 'os módulos';
+        }
+
+        if (is_bool($empresa['demonstracao'] ?? null)) {
+            $atualizar['demonstracao'] = $empresa['demonstracao'];
+            $lidos[] = 'a demonstração';
+        }
+
+        $c->update($atualizar);
+
+        if ($c->dentro_de_id === null && is_array($empresa['servicos'] ?? null)) {
+            foreach ($c->sistema->podemLigarAqui() as $servico) {
+                if ($servico->e_subsistema || ! array_key_exists($servico->codigo, $empresa['servicos'])) {
+                    continue;
+                }
+
+                $ligado = $empresa['servicos'][$servico->codigo] === true;
+                $dentro = Contratacao::query()->firstOrNew(['empresa_id' => $c->empresa_id, 'sistema_id' => $servico->id, 'dentro_de_id' => $c->id]);
+
+                if (! $dentro->exists || $dentro->ligado !== $ligado) {
+                    $dentro->fill(['ligado' => $ligado, 'mudou_em' => now()])->save();
+                }
+            }
+
+            $lidos[] = 'os serviços';
+        }
+
+        return $lidos === [] ? '' : 'O Ecossistema leu de lá '.self::juntar($lidos).'.';
+    }
+
+    /** @param  list<string>  $partes */
+    private static function juntar(array $partes): string
+    {
+        $ultima = array_pop($partes);
+
+        return $partes === [] ? (string) $ultima : implode(', ', $partes).' e '.$ultima;
     }
 
     /** Consulta o sistema até a empresa ficar pronta (ou falhar), com limite de tempo. */
@@ -265,9 +376,22 @@ class Ativador
         throw new FalhaNoSistema("{$c->sistema->nome} não terminou de preparar a empresa no tempo esperado. Tente de novo daqui a pouco.");
     }
 
-    private function ligar(Contratacao $c): string
+    private function ligar(Contratacao $c, Ativacao $ativacao): string
     {
         $hospedeiro = $c->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+
+        // A conexão que já funciona: a ligação fica como está, sem credenciais novas.
+        if (($ativacao->dados['conexao_existente'] ?? false) === true) {
+            ClienteDoSistema::para($c->sistema)->put("empresas/{$c->identificador}/ligacoes/{$hospedeiro->sistema->codigo}", [
+                'identificador_externo' => $hospedeiro->identificador,
+                'ativa' => true,
+                'principal' => true,
+                'gerar_credenciais' => false,
+            ]);
+
+            return "A ligação de {$c->sistema->nome} com {$hospedeiro->sistema->nome} já existia: ficou como está, com o token e o segredo que já funcionam (nada foi gerado).";
+        }
+
         $principal = Provisionamento::enderecoPrincipal($hospedeiro->sistema, (string) $hospedeiro->identificador);
 
         $resposta = ClienteDoSistema::para($c->sistema)->put("empresas/{$c->identificador}/ligacoes/{$hospedeiro->sistema->codigo}", [
@@ -294,9 +418,13 @@ class Ativador
         return "Ligado a {$hospedeiro->sistema->nome}; credenciais novas guardadas (cifradas).";
     }
 
-    private function gravarConexao(Contratacao $c): string
+    private function gravarConexao(Contratacao $c, Ativacao $ativacao): string
     {
         $hospedeiro = $c->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+
+        if (($ativacao->dados['conexao_existente'] ?? false) === true) {
+            return "A conexão que {$hospedeiro->sistema->nome} já tem com {$c->sistema->nome} ficou como está.";
+        }
         $credenciais = $c->credenciais ?? throw new FalhaNoSistema('As credenciais da ligação não estão guardadas.');
 
         ClienteDoSistema::para($hospedeiro->sistema)->put("empresas/{$hospedeiro->identificador}/{$c->sistema->codigo}", [
@@ -324,9 +452,13 @@ class Ativador
         return $mensagem !== '' ? $mensagem : 'A conexão respondeu.';
     }
 
-    private function sincronizar(Contratacao $c): string
+    private function sincronizar(Contratacao $c, Ativacao $ativacao): string
     {
         $hospedeiro = $c->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+
+        if (($ativacao->dados['conexao_existente'] ?? false) === true) {
+            return 'A conexão já existia e segue sincronizando como antes: nada foi pedido agora.';
+        }
         $resposta = ClienteDoSistema::para($hospedeiro->sistema)->post("empresas/{$hospedeiro->identificador}/{$c->sistema->codigo}/sincronizar");
 
         if (($resposta['ok'] ?? false) !== true) {
@@ -346,13 +478,18 @@ class Ativador
         $c = $ativacao->contratacao;
         $hospedeiro = $c->dentroDe;
 
+        $conexaoExistente = ($ativacao->dados['conexao_existente'] ?? false) === true;
+
         foreach ($feitos as $passo) {
             $chave = $passo['chave'];
 
             try {
                 $feito = true;
 
-                if ($chave === 'empresa') {
+                if ($conexaoExistente && in_array($chave, ['ligacao', 'conexao'], true)) {
+                    // A ligação e a conexão que já funcionavam não são desfeitas (nada foi mudado nelas).
+                    $feito = false;
+                } elseif ($chave === 'empresa') {
                     ClienteDoSistema::para($c->sistema)->delete('empresas/'.$c->identificador);
                 } elseif ($chave === 'ligacao' && $hospedeiro !== null) {
                     ClienteDoSistema::para($c->sistema)->delete("empresas/{$c->identificador}/ligacoes/{$hospedeiro->sistema->codigo}");
@@ -369,7 +506,7 @@ class Ativador
                 continue;
             }
 
-            if ($chave === 'ligacao') {
+            if ($chave === 'ligacao' && ! $conexaoExistente) {
                 $c->update(['credenciais' => null]);
             }
 

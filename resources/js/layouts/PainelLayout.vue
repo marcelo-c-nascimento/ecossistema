@@ -3,7 +3,6 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Boxes,
     Building2,
-    CloudDownload,
     ConciergeBell,
     History,
     LayoutGrid,
@@ -33,7 +32,6 @@ const antes = computed<ItemDoMenu[]>(() => [
     { titulo: 'Início', href: '/', icone: LayoutGrid, exato: true },
     { titulo: 'Empresas', href: '/empresas', icone: Building2 },
     { titulo: 'Sistemas', href: '/sistemas', icone: Boxes },
-    { titulo: 'Importação', href: '/importacao', icone: CloudDownload },
 ]);
 
 /** Uma entrada para cada item marcado como Serviço (vem do cadastro de Sistemas). */
