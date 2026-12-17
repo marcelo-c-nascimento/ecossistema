@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Mail, ShieldOff } from '@lucide/vue';
+import { Mail, ShieldOff, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
@@ -25,7 +25,14 @@ const props = defineProps<{
     papeis: { valor: string; rotulo: string; descricao: string }[];
 }>();
 
-const eu = computed(() => usePage().props.auth.usuario?.id === props.usuario?.id);
+const pagina = usePage();
+/** O erro da exclusão (a si mesmo, o último Administrador), vindo do servidor. */
+const erroDaExclusao = computed(
+    () => (pagina.props.errors as Record<string, string> | undefined)?.usuario,
+);
+const eu = computed(
+    () => usePage().props.auth.usuario?.id === props.usuario?.id,
+);
 
 const form = useForm({
     nome: props.usuario?.nome ?? '',
@@ -53,6 +60,26 @@ async function redefinirDoisFatores(): Promise<void> {
 
     if (ok && props.usuario) {
         router.delete(`/usuarios/${props.usuario.id}/dois-fatores`, {
+            preserveScroll: true,
+        });
+    }
+}
+
+async function excluir(): Promise<void> {
+    if (!props.usuario) {
+        return;
+    }
+
+    const ok = await confirmar({
+        titulo: `Excluir ${props.usuario.nome}?`,
+        descricao:
+            'A pessoa perde o acesso na hora e sai da lista de usuários. Os registros do que ela fez ficam, com o nome dela. Não dá para desfazer.',
+        confirmar: 'Excluir',
+        perigo: true,
+    });
+
+    if (ok) {
+        router.delete(`/usuarios/${props.usuario.id}`, {
             preserveScroll: true,
         });
     }
@@ -88,8 +115,16 @@ async function redefinirDoisFatores(): Promise<void> {
                 @click="redefinirDoisFatores"
                 ><ShieldOff /> Apagar verificação em duas etapas</Button
             >
+            <Button
+                v-if="!eu"
+                variant="destructive"
+                data-test="excluir-usuario"
+                @click="excluir"
+                ><Trash2 /> Excluir</Button
+            >
         </template>
     </CabecalhoDaPagina>
+    <InputError v-if="usuario" :message="erroDaExclusao" class="mb-4" />
     <CardDeSecao>
         <form class="grid max-w-xl gap-4" @submit.prevent="salvar">
             <Campo rotulo="Nome" para="usuario-nome" :erro="form.errors.nome">
@@ -134,7 +169,10 @@ async function redefinirDoisFatores(): Promise<void> {
                 </label>
                 <InputError :message="form.errors.papel" />
             </fieldset>
-            <label v-if="usuario" class="inline-flex items-center gap-2 text-sm">
+            <label
+                v-if="usuario"
+                class="inline-flex items-center gap-2 text-sm"
+            >
                 <input
                     v-model="form.ativo"
                     type="checkbox"

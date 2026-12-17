@@ -84,6 +84,7 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::put('usuarios/{usuario}', [Controllers\UsuariosController::class, 'update'])->name('usuarios.update');
             Route::post('usuarios/{usuario}/convite', [Controllers\UsuariosController::class, 'convidar'])->middleware('throttle:6,1')->name('usuarios.convite');
             Route::delete('usuarios/{usuario}/dois-fatores', [Controllers\UsuariosController::class, 'redefinirDoisFatores'])->name('usuarios.dois_fatores');
+            Route::delete('usuarios/{usuario}', [Controllers\UsuariosController::class, 'destroy'])->name('usuarios.destroy');
         });
 
         // O que os sistemas deixam ver e mudar além da ativação (Etapa 3).

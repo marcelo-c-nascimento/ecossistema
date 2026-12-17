@@ -10,6 +10,7 @@ use App\Support\Registros\Registros;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -127,6 +128,34 @@ class UsuariosController extends Controller
         Registros::registrar('usuario.dois_fatores_redefinido', "Apagou a verificação em duas etapas de {$usuario->nome} (configura de novo no próximo acesso).", $usuario);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Verificação em duas etapas apagada. A pessoa configura de novo no próximo acesso.']);
+    }
+
+    /**
+     * Exclui o usuário (só o Administrador, pela rota). Ninguém exclui a si mesmo nem o último
+     * Administrador ativo. Os registros dele ficam, com o nome (gravado em "quem"); as ativações,
+     * exclusões e conferências feitas por ele ficam sem o vínculo (a chave fica nula).
+     */
+    public function destroy(Request $request, Usuario $usuario): RedirectResponse
+    {
+        if ($request->user()?->is($usuario)) {
+            throw ValidationException::withMessages(['usuario' => 'Você não pode excluir a si mesmo.']);
+        }
+
+        if ($usuario->eAdministrador() && $usuario->ativo
+            && Usuario::query()->where('papel', PapelDoUsuario::Administrador)->where('ativo', true)->count() <= 1) {
+            throw ValidationException::withMessages(['usuario' => 'O Ecossistema precisa de pelo menos um Administrador ativo.']);
+        }
+
+        DB::transaction(function () use ($usuario): void {
+            Registros::registrar('usuario.excluido', "Excluiu o usuário {$usuario->nome} ({$usuario->papel->rotulo()}). Os registros dele ficam, com o nome.", $usuario, ['nome' => $usuario->nome, 'papel' => $usuario->papel->value]);
+
+            // A sessão aberta e o link da senha pendente deixam de valer.
+            DB::table('sessions')->where('user_id', $usuario->id)->delete();
+            DB::table('password_reset_tokens')->where('email', $usuario->email)->delete();
+            $usuario->delete();
+        });
+
+        return to_route('usuarios.index')->with('toast', ['type' => 'success', 'message' => "Usuário {$usuario->nome} excluído. Os registros dele ficam."]);
     }
 
     private function enviarConvite(Usuario $usuario): void
