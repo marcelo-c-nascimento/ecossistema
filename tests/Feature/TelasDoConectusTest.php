@@ -21,7 +21,7 @@ const API_DO_CONECTUS = 'http://conectus.test/api/ecossistema/v1/';
 beforeEach(fn () => configurarApis());
 
 /** A assinatura do pedido confere com o segredo do Conectus. */
-function assinadoPeloEcossistema(PedidoHttp $pedido): bool
+function assinadoParaOConectus(PedidoHttp $pedido): bool
 {
     $quando = (int) $pedido->header('X-Ecossistema-Timestamp')[0];
 
@@ -66,7 +66,7 @@ describe('Serviços › Suporte', function () {
                 ->where('chamados.data.0.assunto', 'Não abre a agenda'));
 
         Http::assertSent(fn (PedidoHttp $r) => str_contains($r->url(), 'servicos/suporte/chamados?status=aberto&ordenar=numero&sentido=desc')
-            && ! str_contains($r->url(), 'outro') && assinadoPeloEcossistema($r));
+            && ! str_contains($r->url(), 'outro') && assinadoParaOConectus($r));
     });
 
     it('explains when the Conectus does not answer instead of showing half a screen', function () {
@@ -113,7 +113,7 @@ describe('Serviços › Suporte', function () {
             'imagens' => [UploadedFile::fake()->createWithContent('cola.png', 'png')],
         ])->assertRedirect('/servicos/suporte/7')->assertSessionHas('toast.type', 'success');
 
-        Http::assertSent(fn (PedidoHttp $r) => $r->method() === 'POST' && assinadoPeloEcossistema($r)
+        Http::assertSent(fn (PedidoHttp $r) => $r->method() === 'POST' && assinadoParaOConectus($r)
             && $r['status'] === 'resolvido'
             && $r['arquivos'][0] === ['nome' => 'log.txt', 'conteudo' => base64_encode('linha')]
             && $r['imagens'][0]['nome'] === 'cola.png');
@@ -158,7 +158,7 @@ describe('Serviços › Enfeites', function () {
             ->assertRedirect('/servicos/enfeites')->assertSessionHas('toast.message', 'Topo de Natal salvo.');
 
         Http::assertSent(fn (PedidoHttp $r) => str_ends_with($r->url(), 'servicos/enfeites/datas/3/pecas/topo?extensao=png')
-            && $r->body() === 'bytes-da-imagem' && $r->hasHeader('Content-Type', 'application/octet-stream') && assinadoPeloEcossistema($r));
+            && $r->body() === 'bytes-da-imagem' && $r->hasHeader('Content-Type', 'application/octet-stream') && assinadoParaOConectus($r));
         expect(Registro::query()->where('acao', 'enfeites.peca')->exists())->toBeTrue();
     });
 
