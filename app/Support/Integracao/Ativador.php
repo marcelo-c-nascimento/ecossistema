@@ -86,7 +86,8 @@ class Ativador
             throw new FalhaNoSistema("Ative {$hospedeiro->sistema->nome} primeiro.");
         }
 
-        $contratacao->update(['situacao_da_ativacao' => SituacaoDaAtivacao::EmAndamento]);
+        // O subsistema acompanha a demonstração do sistema onde roda.
+        $contratacao->update(['situacao_da_ativacao' => SituacaoDaAtivacao::EmAndamento, ...($hospedeiro !== null ? ['demonstracao' => $hospedeiro->demonstracao] : [])]);
 
         return Ativacao::query()->create([
             'contratacao_id' => $contratacao->id,

@@ -83,6 +83,7 @@ const emAndamento = computed(() =>
     props.sistemas.some(
         (s) =>
             s.situacao === 'em_andamento' ||
+            s.conversao?.situacao === 'em_andamento' ||
             s.dentro.some((d) => d.contratacao?.situacao === 'em_andamento'),
     ),
 );
@@ -371,7 +372,12 @@ function hospedeiro(c: Principal) {
             foi feito é desfeito e dá para tentar de novo.
         </p>
         <InputError
-            :message="erros.ligado ?? erros.ativar ?? erros.identificador"
+            :message="
+                erros.ligado ??
+                erros.ativar ??
+                erros.identificador ??
+                erros.demonstracao
+            "
         />
 
         <CardDeSecao
@@ -412,6 +418,7 @@ function hospedeiro(c: Principal) {
             <PainelDaContratacao
                 :key="`${c.id}-${c.situacao}-${c.identificador}`"
                 :empresa-id="empresa.id"
+                :codigo-da-empresa="empresa.codigo"
                 :contratacao="c"
                 :sistema="c.sistema"
                 tipo="sistema"

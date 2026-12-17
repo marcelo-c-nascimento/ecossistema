@@ -4,15 +4,19 @@ import {
     CircleAlert,
     CircleCheck,
     CircleDashed,
+    FlaskConical,
     LoaderCircle,
     Play,
     RotateCcw,
+    ShieldCheck,
     SlidersHorizontal,
     Undo2,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import Campo from '@/components/base/Campo.vue';
 import AdministradoresDaEmpresa from '@/components/ecossistema/AdministradoresDaEmpresa.vue';
+import JanelaDaDemonstracao from '@/components/ecossistema/JanelaDaDemonstracao.vue';
+import ProgressoDaDemonstracao from '@/components/ecossistema/ProgressoDaDemonstracao.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,12 +31,15 @@ import type {
 
 /**
  * Uma contratação dentro da ficha da empresa: o identificador no sistema e a demonstração
- * (editáveis só antes da ativação), a ativação em um passo (com a situação de cada passo e o
- * "Tentar de novo"), o endereço de acesso, os administradores (depois de ativada, quando o
- * sistema os tem) e os módulos (liga e desliga).
+ * (antes da ativação, a caixa com "Salvar"; depois, ou no sistema ligado do jeito antigo, os
+ * botões "Converter em demonstração" e "Tirar da demonstração", com os passos ao vivo), a
+ * ativação em um passo (com a situação de cada passo e o "Tentar de novo"), o endereço de acesso,
+ * os administradores (depois de ativada, quando o sistema os tem) e os módulos (liga e desliga).
  */
 const props = defineProps<{
     empresaId: number;
+    /** O código da empresa (a confirmação da demonstração). */
+    codigoDaEmpresa?: string;
     contratacao: ContratacaoNaTela;
     sistema: SistemaNaTela;
     tipo: 'sistema' | 'subsistema' | 'servico';
@@ -47,6 +54,21 @@ const base = computed(
 );
 const prefixo = computed(() => `contratacao-${props.contratacao.id}`);
 const temIdentificador = computed(() => props.tipo !== 'servico');
+/**
+ * A caixa "Demonstração" (antes da ativação, só no sistema principal; o subsistema acompanha). Na
+ * ligada do jeito antigo, a demonstração é a que a empresa tem lá: muda pelos botões.
+ */
+const mostraCaixaDaDemonstracao = computed(
+    () =>
+        props.tipo === 'sistema' &&
+        c.value.antesDaAtivacao &&
+        c.value.situacao !== 'antiga' &&
+        props.podeEditar,
+);
+const janelaDaDemonstracao = ref(false);
+const convertendo = computed(
+    () => c.value.conversao?.situacao === 'em_andamento',
+);
 const pedeAdministrador = computed(
     () =>
         props.tipo === 'sistema' &&
@@ -176,7 +198,12 @@ function corDoPasso(passo: PassoDaAtivacao): string {
             <Badge :variant="corDaSituacao" data-test="situacao-da-ativacao">{{
                 c.situacaoRotulo
             }}</Badge>
-            <Badge v-if="c.demonstracao" variant="warning">Demonstração</Badge>
+            <Badge
+                v-if="c.demonstracao"
+                variant="warning"
+                data-test="selo-demonstracao"
+                >Demonstração</Badge
+            >
             <span v-if="c.ativadaEm" class="text-xs text-muted-foreground"
                 >ativada em {{ dataEHora(c.ativadaEm) }}</span
             >
@@ -294,7 +321,7 @@ function corDoPasso(passo: PassoDaAtivacao): string {
         </div>
 
         <label
-            v-if="temIdentificador && c.antesDaAtivacao && podeEditar"
+            v-if="mostraCaixaDaDemonstracao"
             class="flex items-start gap-3 rounded-md border border-border p-3 text-sm"
         >
             <input
@@ -309,7 +336,9 @@ function corDoPasso(passo: PassoDaAtivacao): string {
                     A empresa nasce com uma base de dados falsos. Enquanto
                     estiver ligada, o sistema mostra uma faixa no alto e a marca
                     "DEMONSTRAÇÃO" em toda a tela, e nunca envia WhatsApp nem
-                    e-mail de verdade. Só muda antes da ativação.
+                    e-mail de verdade. Clique em Salvar para gravar (ou ative:
+                    vai junto). Depois da ativação, muda pelo botão "Converter
+                    em demonstração".
                 </span>
             </span>
         </label>
@@ -317,15 +346,35 @@ function corDoPasso(passo: PassoDaAtivacao): string {
         <div v-if="podeEditar" class="flex flex-wrap items-center gap-2">
             <Button
                 v-if="
-                    temIdentificador &&
-                    c.antesDaAtivacao &&
-                    c.situacao !== 'antiga'
+                    mostraCaixaDaDemonstracao ||
+                    (temIdentificador &&
+                        c.antesDaAtivacao &&
+                        c.situacao !== 'antiga')
                 "
                 variant="outline"
                 size="sm"
                 :disabled="form.processing"
+                data-test="salvar"
                 @click="salvar"
                 >Salvar</Button
+            >
+            <Button
+                v-if="c.podeConverter && !c.demonstracao"
+                variant="outline"
+                size="sm"
+                :disabled="convertendo || ativando"
+                data-test="converter-em-demonstracao"
+                @click="janelaDaDemonstracao = true"
+                ><FlaskConical /> Converter em demonstração</Button
+            >
+            <Button
+                v-if="c.podeConverter && c.demonstracao"
+                variant="outline"
+                size="sm"
+                :disabled="convertendo || ativando"
+                data-test="tirar-da-demonstracao"
+                @click="janelaDaDemonstracao = true"
+                ><ShieldCheck /> Tirar da demonstração</Button
             >
             <Button
                 v-if="podeAtivar"
@@ -353,6 +402,21 @@ function corDoPasso(passo: PassoDaAtivacao): string {
             :message="
                 (form.errors as Record<string, string | undefined>).ativar
             "
+        />
+
+        <JanelaDaDemonstracao
+            v-if="c.podeConverter && podeEditar && codigoDaEmpresa"
+            v-model:aberta="janelaDaDemonstracao"
+            :empresa-id="empresaId"
+            :codigo="codigoDaEmpresa"
+            :contratacao-id="c.id"
+            :sistema-nome="sistema.nome"
+            :sentido="c.demonstracao ? 'tirar' : 'converter'"
+        />
+        <ProgressoDaDemonstracao
+            v-if="c.conversao"
+            :conversao="c.conversao"
+            :pode-editar="podeEditar"
         />
 
         <div

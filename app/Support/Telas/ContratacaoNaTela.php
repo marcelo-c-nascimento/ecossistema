@@ -4,6 +4,7 @@ namespace App\Support\Telas;
 
 use App\Enums\SituacaoDaAtivacao;
 use App\Models\Contratacao;
+use App\Models\ConversaoDeDemonstracao;
 use App\Models\ModuloDoSistema;
 use App\Models\Sistema;
 use App\Support\Cadastros\Identificador;
@@ -43,6 +44,14 @@ class ContratacaoNaTela
             // O primeiro administrador salvo (só antes da ativação; depois, a lista vem do sistema).
             'administrador' => $antes ? ['nome' => $c->administrador['nome'] ?? '', 'email' => $c->administrador['email'] ?? ''] : null,
             'endereco' => $c->endereco,
+            // Converter em demonstração e tirar da demonstração: o sistema principal que já existe no
+            // sistema (ativado ou ligado do jeito antigo); a última rodada (em andamento, parada ou
+            // terminada há pouco) com os passos.
+            'podeConverter' => $c->dentro_de_id === null && $c->identificador !== null
+                && in_array($c->situacao_da_ativacao, [SituacaoDaAtivacao::Ativada, SituacaoDaAtivacao::Antiga], true),
+            'conversao' => $c->dentro_de_id === null ? ConversaoDeDemonstracao::query()->where('contratacao_id', $c->id)
+                ->where(fn ($q) => $q->whereIn('situacao', ['em_andamento', 'falhou'])->orWhere('terminada_em', '>=', now()->subMinutes(10)))
+                ->where('situacao', '!=', 'substituida')->latest('id')->first()?->paraATela() : null,
             // O painel do Conectus desta empresa (as telas que eram do Painel MarkCel), já ligado lá.
             'painel' => TelasDoConectus::eOConectus($c->sistema) && filled($c->identificador)
                 && in_array($c->situacao_da_ativacao, [SituacaoDaAtivacao::Ativada, SituacaoDaAtivacao::Antiga], true)

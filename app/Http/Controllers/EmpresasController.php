@@ -42,6 +42,7 @@ class EmpresasController extends Controller
                         'ligado' => $c->ligado,
                         'situacao' => $c->situacao_da_ativacao->value,
                         'situacaoRotulo' => $c->situacao_da_ativacao->rotulo(),
+                        'demonstracao' => $c->demonstracao,
                     ])->values(),
                 ]),
         ]);

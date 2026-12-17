@@ -81,6 +81,42 @@ export type ContratacaoNaTela = {
     endereco: string | null;
     /** O painel do sistema nesta empresa (o do Conectus), quando já está ligado lá. */
     painel: string | null;
+    /** Dá para converter em demonstração (ou tirar): sistema principal ativado ou ligado do jeito antigo. */
+    podeConverter: boolean;
+    /** A última conversão (em andamento, parada ou terminada há pouco), com os passos. */
+    conversao: ConversaoDeDemonstracao | null;
+};
+
+/** Uma conversão em demonstração (ou a volta), com os passos por sistema. */
+export type ConversaoDeDemonstracao = {
+    id: number;
+    sentido: 'converter' | 'tirar';
+    opcao: 'com_base' | 'sem_base' | 'manter' | 'zerar';
+    descricao: string;
+    situacao: 'em_andamento' | 'feita' | 'falhou' | 'substituida';
+    iniciadaEm: string;
+    terminadaEm: string | null;
+    podeTentarDeNovo: boolean;
+    passos: (Omit<PassoDaAtivacao, 'situacao'> & {
+        sistema: string;
+        situacao: PassoDaAtivacao['situacao'];
+    })[];
+};
+
+/** O que a janela da demonstração mostra antes de confirmar. */
+export type PreviaDaDemonstracao = {
+    empresa: { nome: string; codigo: string };
+    sistema: string;
+    sentido: 'converter' | 'tirar';
+    /** Por que não dá agora (null: dá). */
+    recusa: string | null;
+    sistemas: string[];
+    zeramento: {
+        chave: string;
+        sistema: string;
+        itens: { descricao: string; quantidade: number | null }[];
+        erro: string | null;
+    }[];
 };
 
 /** Um administrador da empresa dentro de um sistema (lido do sistema). */

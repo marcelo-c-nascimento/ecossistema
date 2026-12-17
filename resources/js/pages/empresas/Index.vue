@@ -25,6 +25,7 @@ type Linha = {
         ligado: boolean;
         situacao: string;
         situacaoRotulo: string;
+        demonstracao: boolean;
     }[];
 };
 
@@ -145,7 +146,7 @@ const lista = useListaNaMemoria(() => filtradas.value, {
                                             : s.situacao === 'ativada'
                                               ? ''
                                               : ` · ${s.situacaoRotulo.toLowerCase()}`
-                                    }}</Badge
+                                    }}{{ s.demonstracao ? ' · demonstração' : '' }}</Badge
                                 >
                                 <span
                                     v-if="!e.sistemas.length"

@@ -39,7 +39,8 @@ class Provisionamento
             'situacao' => $suspensa || $desligado ? 'suspensa' : 'ativa',
             'motivo_da_suspensao' => $suspensa ? $empresa->motivo_da_suspensao : ($desligado ? 'Sistema desligado no Ecossistema.' : null),
             'modulos' => $contratacao->mapaDeModulos(),
-            'demonstracao' => $contratacao->demonstracao,
+            // O subsistema acompanha o sistema onde roda.
+            'demonstracao' => $principal !== null ? $principal->demonstracao : $contratacao->demonstracao,
             'servicos' => $principal !== null ? self::mapaDeServicos($principal) : [],
         ];
 

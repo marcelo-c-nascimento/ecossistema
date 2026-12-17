@@ -64,6 +64,13 @@ class ContratacoesController extends Controller
         }
 
         $contratacao->update($dados);
+
+        // Os subsistemas dentro acompanham a demonstração do sistema principal.
+        if ($contratacao->dentro_de_id === null && array_key_exists('demonstracao', $dados)) {
+            $contratacao->dentro()->whereIn('situacao_da_ativacao', [SituacaoDaAtivacao::NaoAtivada->value, SituacaoDaAtivacao::Falhou->value])
+                ->update(['demonstracao' => $dados['demonstracao']]);
+        }
+
         // O e-mail do administrador não vai para os registros (só se foi preenchido).
         Registros::registrar('empresa.contratacao_alterada', "Alterou {$this->nome($contratacao)} de {$empresa->nome}.", $empresa, [
             'contratacao' => $contratacao->id,
@@ -274,7 +281,7 @@ class ContratacoesController extends Controller
     private function validarAntesDaAtivacao(Request $request, Contratacao $contratacao): array
     {
         if (! $contratacao->situacao_da_ativacao->antesDaAtivacao()) {
-            throw ValidationException::withMessages(['identificador' => 'Depois da ativação, o identificador e a demonstração não mudam.']);
+            throw ValidationException::withMessages(['identificador' => 'Depois da ativação, o identificador não muda; a demonstração muda pelo botão "Converter em demonstração" ou "Tirar da demonstração".']);
         }
 
         if ($contratacao->eServico()) {
@@ -293,6 +300,12 @@ class ContratacoesController extends Controller
         // A empresa ligada do jeito antigo já existe no sistema com o identificador que tem.
         if ($contratacao->situacao_da_ativacao === SituacaoDaAtivacao::Antiga && $contratacao->identificador !== null && $dados['identificador'] !== $contratacao->identificador) {
             throw ValidationException::withMessages(['identificador' => 'A empresa já existe no sistema com este identificador: ele não muda.']);
+        }
+
+        // Ligada do jeito antigo, a demonstração é a que a empresa tem no sistema (lida na adoção):
+        // muda pelo botão "Converter em demonstração". O subsistema acompanha o sistema principal.
+        if ($contratacao->situacao_da_ativacao === SituacaoDaAtivacao::Antiga || $contratacao->dentro_de_id !== null) {
+            return ['identificador' => $dados['identificador']];
         }
 
         return ['identificador' => $dados['identificador'], 'demonstracao' => (bool) ($dados['demonstracao'] ?? $contratacao->demonstracao)];

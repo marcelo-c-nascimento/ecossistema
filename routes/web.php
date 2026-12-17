@@ -42,6 +42,8 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
 
         // Os passos de uma exclusão (a tela acompanha).
         Route::get('exclusoes/{exclusao}', [Controllers\ExclusoesController::class, 'show'])->name('exclusoes.show');
+        // Os passos de uma conversão em demonstração (ou da volta).
+        Route::get('conversoes/{conversao}', [Controllers\DemonstracoesController::class, 'show'])->name('conversoes.show');
 
         Route::get('registros', Controllers\RegistrosController::class)->name('registros');
 
@@ -55,6 +57,10 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::get('empresas/{empresa}/exclusao', [Controllers\ExclusoesController::class, 'previa'])->middleware('throttle:20,1')->name('exclusoes.previa');
             Route::post('empresas/{empresa}/exclusao', [Controllers\ExclusoesController::class, 'store'])->middleware('throttle:10,1')->name('exclusoes.store');
             Route::post('exclusoes/{exclusao}/tentar-de-novo', [Controllers\ExclusoesController::class, 'tentarDeNovo'])->name('exclusoes.tentar');
+            // Converter em demonstração e tirar da demonstração depois da ativação: prévia, confirmação e passos.
+            Route::get('empresas/{empresa}/sistemas/{contratacao}/demonstracao', [Controllers\DemonstracoesController::class, 'previa'])->middleware('throttle:20,1')->name('demonstracoes.previa');
+            Route::post('empresas/{empresa}/sistemas/{contratacao}/demonstracao', [Controllers\DemonstracoesController::class, 'store'])->middleware('throttle:10,1')->name('demonstracoes.store');
+            Route::post('conversoes/{conversao}/tentar-de-novo', [Controllers\DemonstracoesController::class, 'tentarDeNovo'])->name('conversoes.tentar');
 
             Route::post('empresas/{empresa}/sistemas', [Controllers\ContratacoesController::class, 'store'])->name('contratacoes.store');
             Route::put('empresas/{empresa}/sistemas/{contratacao}', [Controllers\ContratacoesController::class, 'update'])->name('contratacoes.update');
