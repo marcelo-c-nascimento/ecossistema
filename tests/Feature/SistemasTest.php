@@ -52,8 +52,13 @@ it('does not ask where a service can be linked, only a subsystem', function () {
 });
 
 it('only shows the service pages for items marked as service', function () {
-    $this->actingAs(administrador())->get('/servicos/suporte')->assertOk()
-        ->assertInertia(fn ($p) => $p->where('servico.nome', 'Suporte')->where('servico.ligaEm', ['qualquer sistema']));
+    // O Suporte e os Enfeites têm a tela de operação própria (Serviços › Suporte, › Enfeites);
+    // um serviço novo cai na página genérica.
+    $suporte = $this->actingAs(administrador())->get('/servicos/suporte')->assertOk();
+    expect($suporte->viewData('page')['component'])->not->toBe('servicos/Show');
+    $novo = Sistema::query()->forceCreate(['codigo' => 'avisos', 'nome' => 'Avisos', 'descricao' => 'Teste.', 'e_sistema' => false, 'e_subsistema' => false, 'e_servico' => true]);
+    $this->actingAs(administrador())->get('/servicos/avisos')->assertOk()
+        ->assertInertia(fn ($p) => $p->component('servicos/Show')->where('servico.nome', $novo->nome)->where('servico.ligaEm', ['qualquer sistema']));
     $this->actingAs(administrador())->get('/servicos/encorpus')->assertNotFound();
 });
 

@@ -5,8 +5,8 @@ import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 
 /**
- * A entrada de um Serviço no grupo "Serviços" do menu. Nesta etapa, a operação de Suporte e
- * Enfeites continua no Painel antigo (no Conectus) e será movida para cá na Etapa 4.
+ * A entrada de um Serviço no grupo "Serviços" do menu que ainda não tem tela de operação aqui.
+ * Suporte e Enfeites têm as telas próprias (servicos/suporte e servicos/Enfeites).
  */
 defineProps<{
     servico: {
@@ -35,14 +35,10 @@ defineProps<{
         <Info class="mt-0.5 size-5 shrink-0 text-aviso" />
         <div class="space-y-1">
             <p class="font-semibold">
-                A operação de {{ servico.nome }} ainda está no Painel antigo.
+                {{ servico.nome }} ainda não tem tela de operação no
+                Ecossistema.
             </p>
-            <p>
-                Por enquanto, {{ servico.nome }} continua sendo operado no
-                Painel MarkCel, dentro do Conectus. As telas de operação vêm
-                para cá na Etapa 4, e o Painel antigo continua funcionando até
-                lá.
-            </p>
+            <p>Por enquanto, aqui ficam o cadastro e onde ele está ligado.</p>
         </div>
     </div>
 

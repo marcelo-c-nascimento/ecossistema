@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Pencil, Plus, RefreshCw, Trash2 } from '@lucide/vue';
+import {
+    Pencil,
+    Plus,
+    RefreshCw,
+    SlidersHorizontal,
+    Trash2,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -51,6 +57,8 @@ const props = defineProps<{
             caracteristicas: Record<string, unknown>;
         } | null;
         estadoLidoEm: string | null;
+        /** O painel do Conectus (as telas que eram do Painel MarkCel). */
+        painel: string | null;
         papeis: string[];
         liga_em: number[];
         ligaEmNomes: string[];
@@ -144,6 +152,11 @@ async function excluir(): Promise<void> {
                     p
                 }}</Badge>
             </span>
+            <Button v-if="sistema.painel" as-child data-test="painel-do-sistema"
+                ><Link :href="sistema.painel"
+                    ><SlidersHorizontal /> Painel do {{ sistema.nome }}</Link
+                ></Button
+            >
             <Button
                 v-if="administrador"
                 variant="outline"

@@ -8,8 +8,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * A entrada de um Serviço no grupo "Serviços" do menu. Nesta etapa, as telas de operação de
- * Suporte e Enfeites ainda estão no Painel antigo (no Conectus): a página explica isso.
+ * A entrada de um Serviço no grupo "Serviços" do menu que ainda não tem tela de operação no
+ * Ecossistema. Suporte e Enfeites têm as telas próprias (routes/telas-do-conectus.php, antes desta).
  */
 class ServicosController extends Controller
 {

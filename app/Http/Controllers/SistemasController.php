@@ -7,6 +7,7 @@ use App\Models\ModuloDoSistema;
 use App\Models\Sistema;
 use App\Support\Integracao\ClienteDoSistema;
 use App\Support\Integracao\FalhaNoSistema;
+use App\Support\Integracao\TelasDoConectus;
 use App\Support\Registros\Registros;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,8 @@ class SistemasController extends Controller
                     'caracteristicas' => $estado['caracteristicas'] ?? (object) [],
                 ],
                 'estadoLidoEm' => $sistema->estado_lido_em?->toIso8601String(),
+                // O painel do Conectus (as telas que eram do Painel MarkCel).
+                'painel' => TelasDoConectus::eOConectus($sistema) ? "/sistemas/{$sistema->id}/painel" : null,
                 'liga_em' => $sistema->ligaEm()->pluck('sistemas.id'),
                 'ligaEmNomes' => $sistema->ligaEm()->pluck('nome'),
                 'podemLigarAqui' => $sistema->podemLigarAqui()->map(fn (Sistema $s) => ['id' => $s->id, 'nome' => $s->nome, 'papeis' => $s->papeis()])->values(),

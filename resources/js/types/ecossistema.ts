@@ -75,6 +75,8 @@ export type ContratacaoNaTela = {
     ativacao: Ativacao | null;
     /** Falhou, ou parou no meio há mais de 15 minutos. */
     podeTentarDeNovo: boolean;
+    /** O painel do sistema nesta empresa (o do Conectus), quando já está ligado lá. */
+    painel: string | null;
 };
 
 export type SistemaNaTela = {

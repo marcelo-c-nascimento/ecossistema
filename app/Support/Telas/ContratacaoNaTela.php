@@ -2,10 +2,12 @@
 
 namespace App\Support\Telas;
 
+use App\Enums\SituacaoDaAtivacao;
 use App\Models\Contratacao;
 use App\Models\ModuloDoSistema;
 use App\Models\Sistema;
 use App\Support\Cadastros\Identificador;
+use App\Support\Integracao\TelasDoConectus;
 
 /** Uma contratação como a tela da empresa a mostra (sem credenciais nem segredos). */
 class ContratacaoNaTela
@@ -38,6 +40,10 @@ class ContratacaoNaTela
             ])->values()->all(),
             'ativacao' => $c->ultimaAtivacao?->paraATela(),
             'podeTentarDeNovo' => $c->podeTentarDeNovo(),
+            // O painel do Conectus desta empresa (as telas que eram do Painel MarkCel), já ligado lá.
+            'painel' => TelasDoConectus::eOConectus($c->sistema) && filled($c->identificador)
+                && in_array($c->situacao_da_ativacao, [SituacaoDaAtivacao::Ativada, SituacaoDaAtivacao::Antiga], true)
+                ? "/empresas/{$c->empresa_id}/sistemas/{$c->id}/painel" : null,
         ];
     }
 
