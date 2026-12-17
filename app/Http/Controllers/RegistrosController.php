@@ -34,6 +34,8 @@ class RegistrosController extends Controller
             'registros' => $ordem->paginar($consulta)->withQueryString()->through(fn (Registro $r) => self::linha($r)),
             'lista' => $ordem->paraATela(),
             'busca' => $busca,
+            // As abas dos sistemas que mostram os registros deles (Etapa 3).
+            'sistemas' => PlataformaDoSistemaController::comRegistros(),
         ]);
     }
 

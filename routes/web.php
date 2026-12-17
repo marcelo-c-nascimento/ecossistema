@@ -76,5 +76,8 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::post('usuarios/{usuario}/convite', [Controllers\UsuariosController::class, 'convidar'])->middleware('throttle:6,1')->name('usuarios.convite');
             Route::delete('usuarios/{usuario}/dois-fatores', [Controllers\UsuariosController::class, 'redefinirDoisFatores'])->name('usuarios.dois_fatores');
         });
+
+        // O que os sistemas deixam ver e mudar além da ativação (Etapa 3).
+        require __DIR__.'/plataforma-dos-sistemas.php';
     });
 });

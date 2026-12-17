@@ -4,6 +4,7 @@ import { Search } from '@lucide/vue';
 import { ref } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
+import AbasDosRegistros from '@/components/ecossistema/AbasDosRegistros.vue';
 import RodapeDaLista from '@/components/listas/RodapeDaLista.vue';
 import TituloDaColuna from '@/components/listas/TituloDaColuna.vue';
 import { Input } from '@/components/ui/input';
@@ -16,6 +17,7 @@ const props = defineProps<{
     registros: Paginado<Registro>;
     lista: EstadoDaLista;
     busca: string;
+    sistemas?: { id: number; nome: string }[];
 }>();
 
 const lista = useListaDaTela(() => props.lista);
@@ -37,6 +39,7 @@ function buscar(): void {
         titulo="Registros"
         descricao="Toda ação feita no Ecossistema, nas telas e pelos comandos: quem, quando e o quê. Somente leitura (nem o banco aceita alterar)."
     />
+    <AbasDosRegistros :sistemas="sistemas ?? []" :atual="null" />
     <form class="relative max-w-md" @submit.prevent="buscar">
         <Search
             class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
