@@ -238,7 +238,7 @@ async function excluir(): Promise<void> {
     <CardDeSecao
         v-if="!sistema.soServico"
         titulo="Conexão com o sistema"
-        :descricao="`Por onde o Ecossistema cria, ativa, suspende e importa as empresas em ${sistema.nome}.`"
+        :descricao="`Por onde o Ecossistema cria, ativa, suspende e exclui as empresas em ${sistema.nome}.`"
     >
         <ConexaoDoSistema
             :key="`${sistema.endereco_da_api}-${sistema.temSegredo}-${sistema.estadoLidoEm}`"

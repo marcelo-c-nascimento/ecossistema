@@ -67,7 +67,7 @@ class Sistema extends Model
         return $this->e_subsistema && $this->ligaEm()->whereKey($hospedeiro->id)->exists();
     }
 
-    /** A API está configurada (endereço e segredo): dá para ativar e importar. */
+    /** A API está configurada (endereço e segredo): dá para ativar. */
     public function temApi(): bool
     {
         return filled($this->endereco_da_api) && filled($this->segredo_da_api);

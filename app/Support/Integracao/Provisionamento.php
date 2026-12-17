@@ -34,7 +34,8 @@ class Provisionamento
 
         $corpo = [
             'codigo' => $empresa->codigo,
-            'nome' => $empresa->nome,
+            // A empresa adotada fica com o nome que tem no sistema (lido na adoção).
+            'nome' => $contratacao->nome_no_sistema ?? $empresa->nome,
             'situacao' => $suspensa || $desligado ? 'suspensa' : 'ativa',
             'motivo_da_suspensao' => $suspensa ? $empresa->motivo_da_suspensao : ($desligado ? 'Sistema desligado no Ecossistema.' : null),
             'modulos' => $contratacao->mapaDeModulos(),
@@ -121,11 +122,10 @@ class Provisionamento
                     'principal' => true,
                     'gerar_credenciais' => false,
                 ]);
+                // Sem o endereço e a unidade: o hospedeiro mantém os que já usa (a conexão adotada segue igual).
                 ClienteDoSistema::para($hospedeiro->sistema)->put("empresas/{$hospedeiro->identificador}/{$contratacao->sistema->codigo}", [
                     'ativa' => $ativa,
-                    'url' => $cliente->enderecoDoSistema(),
                     'empresa' => $contratacao->identificador,
-                    'unidade' => 'principal',
                 ]);
                 $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
             } else {

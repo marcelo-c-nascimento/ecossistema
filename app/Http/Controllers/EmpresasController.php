@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\SituacaoDaEmpresa;
 use App\Models\Contratacao;
 use App\Models\Empresa;
+use App\Models\Exclusao;
 use App\Models\GrupoDeEmpresas;
 use App\Models\Registro;
 use App\Models\Sistema;
@@ -14,7 +15,6 @@ use App\Support\Telas\ContratacaoNaTela;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -99,6 +99,8 @@ class EmpresasController extends Controller
             'registros' => Registro::query()->where('alvo_tipo', 'Empresa')->where('alvo_id', $empresa->id)->latest('id')->limit(50)->get()
                 ->map(fn (Registro $r) => RegistrosController::linha($r)),
             'grupos' => GrupoDeEmpresas::query()->orderBy('nome')->pluck('nome'),
+            // A exclusão em andamento ou que parou (os passos por sistema e o "Tentar de novo").
+            'exclusao' => Exclusao::query()->where('empresa_id', $empresa->id)->whereIn('situacao', ['em_andamento', 'falhou'])->latest('id')->first()?->paraATela(),
         ]);
     }
 
@@ -128,18 +130,6 @@ class EmpresasController extends Controller
         Registros::registrar('empresa.reativada', "Reativou a empresa {$empresa->nome}.", $empresa);
 
         return $this->comResultados(Provisionamento::enviarSituacao($empresa, 'reativação'), 'Empresa reativada.');
-    }
-
-    public function destroy(Empresa $empresa): RedirectResponse
-    {
-        if (Contratacao::query()->where('empresa_id', $empresa->id)->where('situacao_da_ativacao', 'ativada')->exists()) {
-            throw ValidationException::withMessages(['empresa' => 'A empresa tem sistemas ativados: suspenda em vez de excluir (os dados nos sistemas ficam).']);
-        }
-
-        $empresa->delete();
-        Registros::registrar('empresa.excluida', "Excluiu a empresa {$empresa->nome} (código {$empresa->codigo}), com os sistemas dela no Ecossistema.", null, ['codigo' => $empresa->codigo]);
-
-        return to_route('empresas.index')->with('toast', ['type' => 'success', 'message' => 'Empresa excluída.']);
     }
 
     /**

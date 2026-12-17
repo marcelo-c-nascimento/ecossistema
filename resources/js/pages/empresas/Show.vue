@@ -7,7 +7,9 @@ import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 import type { DadosDaEmpresa } from '@/components/ecossistema/FormularioDaEmpresa.vue';
 import FormularioDaEmpresa from '@/components/ecossistema/FormularioDaEmpresa.vue';
+import JanelaDeExclusao from '@/components/ecossistema/JanelaDeExclusao.vue';
 import PainelDaContratacao from '@/components/ecossistema/PainelDaContratacao.vue';
+import ProgressoDaExclusao from '@/components/ecossistema/ProgressoDaExclusao.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +22,7 @@ import type {
     Registro,
     SistemaNaTela,
 } from '@/types/ecossistema';
+import type { Exclusao } from '@/types/exclusao';
 
 type Aba = 'sistemas' | 'dados' | 'registros';
 
@@ -45,6 +48,7 @@ const props = defineProps<{
     sistemasParaContratar: { id: number; nome: string }[];
     registros: Registro[];
     grupos: string[];
+    exclusao: Exclusao | null;
 }>();
 
 const pagina = usePage();
@@ -163,11 +167,27 @@ async function ligarDentro(
     );
 }
 
+/** A janela da exclusão: a empresa inteira (null) ou um sistema ativado dela. */
+const excluindo = ref(false);
+const excluirContratacao = ref<number | null>(null);
+
+function abrirExclusao(contratacao: number | null): void {
+    excluirContratacao.value = contratacao;
+    excluindo.value = true;
+}
+
 async function tirar(c: Principal): Promise<void> {
+    // Ativado: apaga a empresa nesse sistema (e no que está dentro dele), com a confirmação forte.
+    if (c.situacao === 'ativada') {
+        abrirExclusao(c.id);
+
+        return;
+    }
+
     const ok = await confirmar({
         titulo: `Tirar ${c.sistema.nome} desta empresa?`,
         descricao:
-            'Sai do Ecossistema o sistema e o que está ligado dentro dele. Só dá para tirar o que não foi ativado; o ativado, desligue.',
+            'Sai do Ecossistema o sistema e o que está ligado dentro dele. Como não foi ativado, nenhum sistema é chamado.',
         confirmar: 'Tirar',
         perigo: true,
     });
@@ -187,20 +207,6 @@ function suspender(): void {
             suspensao.reset();
         },
     });
-}
-
-async function excluir(): Promise<void> {
-    const ok = await confirmar({
-        titulo: `Excluir ${props.empresa.nome}?`,
-        descricao:
-            'Saem o cadastro e os sistemas da empresa no Ecossistema. Os registros ficam. Com algum sistema ativado, suspenda em vez de excluir.',
-        confirmar: 'Excluir',
-        perigo: true,
-    });
-
-    if (ok) {
-        router.delete(base.value);
-    }
 }
 
 function hospedeiro(c: Principal) {
@@ -246,13 +252,29 @@ function hospedeiro(c: Principal) {
                     "
                     ><Play /> Reativar</Button
                 >
-                <Button variant="outline" @click="excluir"
+                <Button
+                    variant="outline"
+                    data-test="excluir-empresa"
+                    @click="abrirExclusao(null)"
                     ><Trash2 /> Excluir</Button
                 >
             </template>
         </template>
     </CabecalhoDaPagina>
-    <InputError :message="erros.empresa" />
+    <InputError :message="erros.empresa ?? erros.exclusao" />
+    <ProgressoDaExclusao
+        v-if="exclusao"
+        :key="exclusao.id"
+        :exclusao="exclusao"
+        :pode-editar="administrador"
+    />
+    <JanelaDeExclusao
+        v-if="administrador"
+        v-model:aberta="excluindo"
+        :empresa-id="empresa.id"
+        :codigo="empresa.codigo"
+        :contratacao-id="excluirContratacao"
+    />
 
     <div
         v-if="empresa.situacao === 'suspensa'"
@@ -377,9 +399,10 @@ function hospedeiro(c: Principal) {
                     {{ c.ligado ? 'Ligado' : 'Desligado' }}
                 </label>
                 <Button
-                    v-if="administrador && c.situacao !== 'ativada'"
+                    v-if="administrador && c.situacao !== 'em_andamento'"
                     size="sm"
                     variant="ghost"
+                    :data-test="`tirar-${c.sistema.nome}`"
                     @click="tirar(c)"
                     ><Trash2 /> Tirar</Button
                 >

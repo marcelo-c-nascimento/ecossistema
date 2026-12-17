@@ -177,7 +177,7 @@ class ContratacoesController extends Controller
             ->whereIn('situacao_da_ativacao', [SituacaoDaAtivacao::Ativada->value, SituacaoDaAtivacao::EmAndamento->value])->exists();
 
         if ($ativadas) {
-            throw ValidationException::withMessages(['ligado' => 'Está ativado no sistema: desligue em vez de tirar (os dados no sistema ficam).']);
+            throw ValidationException::withMessages(['ligado' => 'Está ativado no sistema: para tirar, confirme na janela de exclusão (apaga a empresa nesse sistema).']);
         }
 
         $nome = $this->nome($contratacao);

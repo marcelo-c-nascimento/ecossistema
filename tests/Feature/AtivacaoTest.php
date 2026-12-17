@@ -15,6 +15,7 @@ use Illuminate\Support\Sleep;
 beforeEach(function () {
     configurarApis();
     Sleep::fake();
+    $GLOBALS['conexaoNoEncorpus'] = [];
 });
 
 /** A assinatura que o sistema confere, refeita a partir do pedido. */
@@ -77,7 +78,7 @@ function sistemasDeMentira(array $falhar = []): void
 
         return match (true) {
             $chave === 'PUT /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => 'em_criacao']), 201),
-            $chave === 'GET /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa'])),
+            $chave === 'GET /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa', 'subsistemas' => $GLOBALS['conexaoNoEncorpus']])),
             $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa')),
             $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus' => Http::response([
                 'ligacao' => ['sistema' => 'encorpus', 'identificador_externo' => 'alfa', 'ativa' => true, 'principal' => true],
@@ -348,4 +349,93 @@ it('fails the creation step when the request gets no answer and the system does 
 
     expect($encorpus->refresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Falhou)
         ->and(Ativacao::query()->latest('id')->first()->passos[0]['mensagem'])->toContain('não respondeu');
+});
+
+it('adopts a company already in use in the system without changing anything there, and reads its name, modules and services', function () {
+    [$empresa, $encorpus] = empresaComEncorpus();
+    $encorpus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+    $naProducao = empresaDaApi('alfa', 'Clínica Alfa da Produção', [
+        'adotada' => true, 'gerida_pelo_ecossistema' => true, 'codigo_no_ecossistema' => $empresa->codigo,
+        'modulos' => ['contratos' => true, 'financeiro' => false], 'demonstracao' => false,
+        'servicos' => ['suporte' => true, 'enfeites' => false],
+    ]);
+    Http::fake(fn (Request $r) => match ($r->method()) {
+        'PUT' => Http::response($naProducao),
+        'GET' => Http::response([...$naProducao, 'adotada' => null]),
+        default => Http::response(['mensagem' => 'Nada deveria ser apagado.'], 500),
+    });
+    sistemaDaCarga('encorpus')->modulos()->firstOrCreate(['chave' => 'financeiro'], ['nome' => 'Financeiro']);
+    $admin = administrador();
+
+    // A ligada do jeito antigo não pede o primeiro administrador (ela já tem).
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", ['identificador' => 'alfa'])->assertSessionHasNoErrors();
+
+    $encorpus->refresh();
+    $servicos = Contratacao::query()->where('dentro_de_id', $encorpus->id)->with('sistema')->get()->mapWithKeys(fn (Contratacao $c) => [$c->sistema->codigo => [$c->ligado, $c->situacao_da_ativacao->value]])->all();
+    $passo = Ativacao::query()->where('contratacao_id', $encorpus->id)->latest('id')->firstOrFail()->passos[0]['mensagem'];
+
+    expect($encorpus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($encorpus->nome_no_sistema)->toBe('Clínica Alfa da Produção')
+        ->and($encorpus->modulos)->toBe(['financeiro' => false])
+        ->and($servicos)->toEqualCanonicalizing(['suporte' => [true, 'ativada'], 'enfeites' => [false, 'nao_ativada']])
+        ->and($passo)->toContain('adotada em Encorpus: nada dela mudou lá')
+        ->and($passo)->toContain('o nome, os módulos, a demonstração e os serviços');
+
+    // Só o PUT (sem o administrador) e a conferência; nada desfeito nem apagado.
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && ! isset($r['administrador']));
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
+
+    // Daí em diante, o que vai ao sistema é o que foi lido de lá (o nome e os módulos não mudam sem querer).
+    $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/modulos/financeiro", ['ligado' => true])->assertSessionHasNoErrors();
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r['nome'] === 'Clínica Alfa da Produção'
+        && $r['modulos']['financeiro'] === true && $r['servicos'] === ['enfeites' => false, 'suporte' => true]);
+});
+
+it('adopts Conectus inside Encorpus keeping the link and the credentials that already work', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+    sistemasDeMentira();
+    // O Encorpus já tem a conexão com a empresa alfa-cnx do Conectus (a da produção).
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasNoErrors();
+
+    $conectus->refresh();
+    $passos = collect(Ativacao::query()->where('contratacao_id', $conectus->id)->latest('id')->firstOrFail()->passos)->keyBy('chave');
+    expect($conectus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($conectus->credenciais)->toBeNull()
+        ->and($passos['ligacao']['mensagem'])->toContain('nada foi gerado')
+        ->and($passos['conexao']['mensagem'])->toContain('ficou como está');
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus') && $r['gerar_credenciais'] === false);
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa/conectus'));
+    Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/conectus/sincronizar'));
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
+});
+
+it('never undoes the connection that already worked when a later adoption step fails', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    sistemasDeMentira(['POST /ecossistema/v1/empresas/alfa/conectus/testar']);
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
+
+    $deletes = collect(Http::recorded())->map(fn ($par) => $par[0])->filter(fn (Request $r) => $r->method() === 'DELETE')->map(fn (Request $r) => $r->url())->values()->all();
+    expect($conectus->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Falhou)
+        // Só a marca do Ecossistema sai da empresa adotada; a ligação e a conexão ficam.
+        ->and($deletes)->toBe(['http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx']);
+});
+
+it('refuses to adopt a connection that points to another company, before changing anything', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    sistemasDeMentira();
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'outra-loja', 'ativa' => true]];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
+
+    $passo = Ativacao::query()->where('contratacao_id', $conectus->id)->latest('id')->firstOrFail()->passos[0];
+    expect($passo['situacao'])->toBe('falhou')
+        ->and($passo['mensagem'])->toContain('"outra-loja"');
+    Http::assertNotSent(fn (Request $r) => $r->method() !== 'GET');
 });

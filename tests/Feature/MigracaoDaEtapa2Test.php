@@ -7,14 +7,15 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** As migrations da Etapa 2 (as que esta etapa acrescentou). */
-const MIGRATIONS_DA_ETAPA_2 = 4;
+/** As migrations depois da Etapa 1 (as da Etapa 2 em diante, de 2026_12_17 para cá). */
+function migrationsDepoisDaEtapa1(): int
+{
+    return count(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $f) => strcmp(basename($f), '2026_12_17') >= 0));
+}
 
 it('migrates the Etapa 1 data without deleting companies, systems, contracts, groups, users or records', function () {
     // Volta o banco ao fim da Etapa 1.
-    // (mais as das etapas seguintes, que vêm depois e também saem).
-    $depois = count(array_filter(scandir(database_path('migrations')) ?: [], fn (string $f) => $f > '2026_12_18'));
-    Artisan::call('migrate:rollback', ['--step' => MIGRATIONS_DA_ETAPA_2 + $depois, '--force' => true]);
+    Artisan::call('migrate:rollback', ['--step' => migrationsDepoisDaEtapa1(), '--force' => true]);
     expect(Schema::hasTable('tipos_de_empresa'))->toBeTrue()
         ->and(Schema::hasColumn('contratacoes', 'identificador'))->toBeFalse();
 
@@ -48,7 +49,7 @@ it('migrates the Etapa 1 data without deleting companies, systems, contracts, gr
     $antes = collect(['usuarios', 'empresas', 'sistemas', 'contratacoes', 'grupos_de_empresas', 'registros'])
         ->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();
 
-    // Migra o resto (a Etapa 2).
+    // Migra o resto (a Etapa 2 em diante).
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0);
 
     $depois = collect(array_keys($antes))->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();

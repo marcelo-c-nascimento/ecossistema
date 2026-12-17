@@ -173,7 +173,6 @@ it('removes a contracted system that was not activated, but not an activated one
 
     $principal->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
     $this->actingAs($admin)->delete("/empresas/{$empresa->id}/sistemas/{$principal->id}")->assertSessionHasErrors('ligado');
-    $this->actingAs($admin)->delete("/empresas/{$empresa->id}")->assertSessionHasErrors('empresa');
 
     $principal->update(['situacao_da_ativacao' => SituacaoDaAtivacao::NaoAtivada]);
     $this->actingAs($admin)->delete("/empresas/{$empresa->id}/sistemas/{$principal->id}")->assertSessionHasNoErrors();
@@ -192,12 +191,14 @@ it('suspends and reactivates a company with the reason, without systems to tell'
     expect($empresa->fresh()->situacao)->toBe(SituacaoDaEmpresa::Ativa);
 });
 
-it('deletes a company but keeps its records', function () {
+it('deletes a company without activated systems at once, after the confirmation, but keeps its records', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/reativar");
 
-    $this->actingAs($admin)->delete("/empresas/{$empresa->id}")->assertRedirect('/empresas');
+    $this->actingAs($admin)->delete("/empresas/{$empresa->id}")->assertMethodNotAllowed();
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/exclusao", ['palavra' => 'EXCLUIR', 'codigo' => $empresa->codigo])->assertRedirect('/empresas');
+    $this->actingAs($admin)->get("/empresas/{$empresa->id}")->assertRedirect('/empresas');
 
     expect(Empresa::query()->whereKey($empresa->id)->exists())->toBeFalse()
         ->and(Registro::query()->where('acao', 'empresa.reativada')->exists())->toBeTrue()
@@ -208,12 +209,12 @@ it('renders the overview, lists and forms', function () {
     $admin = administrador();
     $empresa = Empresa::factory()->create();
 
-    $this->actingAs($admin)->get('/')->assertInertia(fn ($p) => $p->component('Inicio')->has('sistemas', 4)->has('registros')->has('totais.divergencias'));
+    $this->actingAs($admin)->get('/')->assertInertia(fn ($p) => $p->component('Inicio')->has('sistemas', 4)->has('registros')->missing('totais.divergencias'));
     $this->actingAs($admin)->get('/empresas')->assertInertia(fn ($p) => $p->component('empresas/Index')->has('empresas', 1));
     $this->actingAs($admin)->get("/empresas/{$empresa->id}?aba=dados")->assertInertia(fn ($p) => $p->where('aba', 'dados')->missing('tipos'));
     $this->actingAs($admin)->get('/sistemas')->assertInertia(fn ($p) => $p->component('sistemas/Index')->has('sistemas', 4));
     $this->actingAs($admin)->get('/sistemas/novo')->assertInertia(fn ($p) => $p->component('sistemas/Form'));
-    $this->actingAs($admin)->get('/importacao')->assertInertia(fn ($p) => $p->component('Importacao'));
+    $this->actingAs($admin)->get('/importacao')->assertNotFound();
     $this->actingAs($admin)->get('/registros?busca=nada')->assertInertia(fn ($p) => $p->component('Registros'));
     $this->actingAs($admin)->get('/usuarios/novo')->assertInertia(fn ($p) => $p->component('usuarios/Form'));
     $this->actingAs($admin)->get('/conta/perfil')->assertInertia(fn ($p) => $p->component('conta/Perfil'));
