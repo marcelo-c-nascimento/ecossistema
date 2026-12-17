@@ -79,6 +79,8 @@ export type ContratacaoNaTela = {
     administrador: { nome: string; email: string } | null;
     /** O endereço de acesso da empresa no sistema (enderecos.principal). */
     endereco: string | null;
+    /** O painel do sistema nesta empresa (o do Conectus), quando já está ligado lá. */
+    painel: string | null;
 };
 
 /** Um administrador da empresa dentro de um sistema (lido do sistema). */

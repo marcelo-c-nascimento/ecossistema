@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import {
     CircleAlert,
     CircleCheck,
@@ -7,6 +7,7 @@ import {
     LoaderCircle,
     Play,
     RotateCcw,
+    SlidersHorizontal,
     Undo2,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -184,6 +185,17 @@ function corDoPasso(passo: PassoDaAtivacao): string {
                 class="text-xs text-muted-foreground"
                 >Já existe no sistema, ligada à mão. Ativar adota a empresa
                 (nada do que é dela é apagado).</span
+            >
+            <Button
+                v-if="c.painel"
+                as-child
+                size="sm"
+                variant="outline"
+                class="ml-auto"
+                data-test="abrir-painel"
+                ><Link :href="c.painel"
+                    ><SlidersHorizontal /> Painel do {{ sistema.nome }}</Link
+                ></Button
             >
         </div>
 

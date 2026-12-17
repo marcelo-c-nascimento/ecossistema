@@ -22,6 +22,10 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
     Route::middleware(ExigirDoisFatores::class)->group(function () {
         Route::get('/', Controllers\InicioController::class)->name('inicio');
 
+        // As telas que eram do Painel MarkCel no Conectus (Serviços › Suporte e Enfeites; o painel
+        // do Conectus em Sistemas e em cada empresa).
+        require __DIR__.'/telas-do-conectus.php';
+
         // Consulta (os dois papéis).
         Route::get('empresas', [Controllers\EmpresasController::class, 'index'])->name('empresas.index');
         Route::get('empresas/nova', [Controllers\EmpresasController::class, 'create'])->middleware('can:administrar')->name('empresas.create');

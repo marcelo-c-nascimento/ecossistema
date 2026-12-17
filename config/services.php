@@ -54,6 +54,9 @@ return [
         // Só para desenvolvimento: "nome=endereço,..." atende um nome por outro endereço, mantendo o
         // cabeçalho Host (o curl manda todo *.localhost para o próprio contêiner).
         'redirecionar_nomes' => (string) env('ECOSSISTEMA_REDIRECIONAR_NOMES', ''),
+        // O código do Conectus em Sistemas: onde ficam os dados de Suporte e Enfeites e o painel
+        // do Conectus (as telas que eram do Painel MarkCel).
+        'conectus' => (string) env('ECOSSISTEMA_CODIGO_DO_CONECTUS', 'conectus'),
     ],
 
 ];

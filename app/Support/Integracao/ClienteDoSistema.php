@@ -76,8 +76,18 @@ class ClienteDoSistema
      */
     private function chamar(string $metodo, string $caminho, ?array $corpo = null): array
     {
-        $url = rtrim((string) $this->sistema->endereco_da_api, '/').'/'.ltrim($caminho, '/');
         $cru = $corpo === null ? '' : (string) json_encode($corpo === [] ? new \stdClass : $corpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $this->ler($this->cru($metodo, $caminho, $cru, $corpo === null ? null : 'application/json'));
+    }
+
+    /**
+     * A chamada com o corpo cru e a resposta crua, sem conferir a situação (arquivos: o envio de
+     * uma imagem no corpo, a entrega de um anexo). A assinatura vale para o corpo como vai.
+     */
+    public function cru(string $metodo, string $caminho, string $corpo = '', ?string $tipo = null): Response
+    {
+        $url = rtrim((string) $this->sistema->endereco_da_api, '/').'/'.ltrim($caminho, '/');
         $timestamp = now()->getTimestamp();
         [$url, $host] = self::redirecionar($url);
 
@@ -86,7 +96,7 @@ class ClienteDoSistema
             ->acceptJson()
             ->withHeaders([
                 'X-Ecossistema-Timestamp' => (string) $timestamp,
-                'X-Ecossistema-Assinatura' => self::assinatura((string) $this->sistema->segredo_da_api, $timestamp, $cru),
+                'X-Ecossistema-Assinatura' => self::assinatura((string) $this->sistema->segredo_da_api, $timestamp, $corpo),
             ]);
 
         if ($host !== null) {
@@ -94,14 +104,12 @@ class ClienteDoSistema
         }
 
         try {
-            $resposta = $corpo === null
+            return $tipo === null
                 ? $pedido->send($metodo, $url)
-                : $pedido->withBody($cru, 'application/json')->send($metodo, $url);
+                : $pedido->withBody($corpo, $tipo)->send($metodo, $url);
         } catch (ConnectionException) {
             throw new FalhaNoSistema("{$this->sistema->nome} não respondeu (sem conexão ou demorou demais).");
         }
-
-        return $this->ler($resposta);
     }
 
     /**
@@ -128,7 +136,7 @@ class ClienteDoSistema
     }
 
     /** @return array<string, mixed> */
-    private function ler(Response $resposta): array
+    public function ler(Response $resposta): array
     {
         $json = $resposta->json();
         $dados = is_array($json) ? $json : [];
@@ -142,7 +150,9 @@ class ClienteDoSistema
                     default => "o sistema respondeu com erro {$resposta->status()}.",
                 };
 
-            throw new FalhaNoSistema("{$this->sistema->nome}: {$mensagem}", $resposta->status());
+            $erros = is_array($dados['erros'] ?? null) ? $dados['erros'] : [];
+
+            throw new FalhaNoSistema("{$this->sistema->nome}: {$mensagem}", $resposta->status(), $erros);
         }
 
         return $dados;
