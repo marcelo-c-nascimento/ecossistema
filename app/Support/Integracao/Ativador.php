@@ -262,8 +262,10 @@ class Ativador
 
     /**
      * Subsistema: se o hospedeiro já tem a conexão com ele (ligada do jeito antigo), ela é
-     * adotada como está. Ligada a outra empresa do subsistema: falha antes de mexer em qualquer
-     * coisa, dizendo o identificador certo.
+     * adotada como está. A conexão aponta para o identificador de uma ligação no subsistema (o
+     * id_externo da ligação, que pode ser diferente do identificador da empresa lá, como na
+     * clínica de demonstração): essa ligação tem de ser da empresa que está sendo adotada. Se não
+     * for, falha antes de mexer em qualquer coisa, dizendo o que achou.
      */
     private function conferirConexaoExistente(Ativacao $ativacao): void
     {
@@ -279,11 +281,18 @@ class Ativador
         }
 
         $ligadaA = is_string($conexao['empresa'] ?? null) ? $conexao['empresa'] : '';
+        $ligacao = Provisionamento::ligacaoNoSubsistema($c, $ligadaA);
+        $daEmpresa = is_string($ligacao['identificador_externo'] ?? null) ? $ligacao['identificador_externo'] : null;
 
-        if ($ligadaA !== $c->identificador) {
-            throw new FalhaNoSistema("{$hospedeiro->sistema->nome} já está ligado à empresa \"{$ligadaA}\" em {$c->sistema->nome}. Use esse identificador para adotar a ligação que já existe (nada foi mudado).");
+        if ($daEmpresa === null) {
+            throw new FalhaNoSistema("{$hospedeiro->sistema->nome} já está ligado a {$c->sistema->nome} pela ligação \"{$ligadaA}\", mas a empresa \"{$c->identificador}\" de {$c->sistema->nome} não tem ligação com {$hospedeiro->sistema->nome}. Use o identificador da empresa de {$c->sistema->nome} que tem essa ligação (nada foi mudado).");
         }
 
+        if ($daEmpresa !== $ligadaA) {
+            throw new FalhaNoSistema("{$hospedeiro->sistema->nome} já está ligado a {$c->sistema->nome} pela ligação \"{$ligadaA}\", mas a empresa \"{$c->identificador}\" de {$c->sistema->nome} se liga a {$hospedeiro->sistema->nome} pela ligação \"{$daEmpresa}\". Use o identificador da empresa de {$c->sistema->nome} que tem a ligação \"{$ligadaA}\" (nada foi mudado).");
+        }
+
+        $c->update(['identificador_da_ligacao' => $ligadaA, 'sistema_da_ligacao' => is_string($ligacao['sistema'] ?? null) ? $ligacao['sistema'] : null]);
         $ativacao->update(['dados' => [...$ativacao->dados, 'conexao_existente' => true]]);
     }
 
@@ -429,8 +438,9 @@ class Ativador
 
         // A conexão que já funciona: a ligação fica como está, sem credenciais novas.
         if (($ativacao->dados['conexao_existente'] ?? false) === true) {
-            ClienteDoSistema::para($c->sistema)->put("empresas/{$c->identificador}/ligacoes/{$hospedeiro->sistema->codigo}", [
-                'identificador_externo' => $hospedeiro->identificador,
+            ClienteDoSistema::para($c->sistema)->put("empresas/{$c->identificador}/ligacoes/".Provisionamento::sistemaDaLigacao($c), [
+                // A ligação que já existe, com o identificador que ela usa (o da conexão do hospedeiro).
+                'identificador_externo' => $c->identificador_da_ligacao ?? $hospedeiro->identificador,
                 'ativa' => true,
                 'principal' => true,
                 'gerar_credenciais' => false,
@@ -460,7 +470,13 @@ class Ativador
             throw new FalhaNoSistema("{$c->sistema->nome} ligou, mas não devolveu as credenciais.");
         }
 
-        $c->update(['credenciais' => ['token' => $token, 'segredo_dos_avisos' => $segredo]]);
+        // O identificador que a ligação ficou usando no subsistema: é por ele que o hospedeiro conecta.
+        $identificador = $resposta['ligacao']['identificador_externo'] ?? null;
+        $c->update([
+            'credenciais' => ['token' => $token, 'segredo_dos_avisos' => $segredo],
+            'identificador_da_ligacao' => is_string($identificador) && $identificador !== '' ? $identificador : $hospedeiro->identificador,
+            'sistema_da_ligacao' => $hospedeiro->sistema->codigo,
+        ]);
 
         return "Ligado a {$hospedeiro->sistema->nome}; credenciais novas guardadas (cifradas).";
     }
@@ -479,7 +495,9 @@ class Ativador
             'url' => ClienteDoSistema::para($c->sistema)->enderecoDoSistema(),
             'token' => $credenciais['token'] ?? '',
             'segredo_dos_avisos' => $credenciais['segredo_dos_avisos'] ?? '',
-            'empresa' => $c->identificador,
+            // O identificador da ligação no subsistema (não o da empresa lá): é por ele que o
+            // subsistema reconhece o hospedeiro.
+            'empresa' => $c->identificador_da_ligacao ?? $hospedeiro->identificador,
             'unidade' => 'principal',
         ]);
 
@@ -554,7 +572,7 @@ class Ativador
             }
 
             if ($chave === 'ligacao' && ! $conexaoExistente) {
-                $c->update(['credenciais' => null]);
+                $c->update(['credenciais' => null, 'identificador_da_ligacao' => null, 'sistema_da_ligacao' => null]);
             }
 
             $ativacao->marcarPasso($chave, SituacaoDoPasso::Desfeito, $feito ? 'Desfeito no sistema.' : 'Nada a desfazer.');

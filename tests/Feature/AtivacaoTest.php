@@ -19,6 +19,8 @@ beforeEach(function () {
     Sleep::fake();
     $GLOBALS['conexaoNoEncorpus'] = [];
     $GLOBALS['empresaNoConectus'] = [];
+    // As ligações da empresa alfa-cnx no Conectus (GET empresas/alfa-cnx): nenhuma, por padrão.
+    $GLOBALS['ligacoesNoConectus'] = [];
 });
 
 /** A assinatura que o sistema confere, refeita a partir do pedido. */
@@ -83,6 +85,11 @@ function sistemasDeMentira(array $falhar = []): void
             $chave === 'PUT /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => 'em_criacao']), 201),
             $chave === 'GET /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa', 'subsistemas' => $GLOBALS['conexaoNoEncorpus']])),
             $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa', $GLOBALS['empresaNoConectus'])),
+            $chave === 'GET /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa', ['ligacoes' => $GLOBALS['ligacoesNoConectus']])),
+            $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus-demonstracao' => Http::response([
+                'ligacao' => ['sistema' => 'encorpus-demonstracao', 'identificador_externo' => 'demonstracao', 'ativa' => true, 'principal' => true],
+                'credenciais' => null,
+            ]),
             $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus' => Http::response([
                 'ligacao' => ['sistema' => 'encorpus', 'identificador_externo' => 'alfa', 'ativa' => true, 'principal' => true],
                 'credenciais' => $r->data()['gerar_credenciais'] ?? false ? ['token' => 'cnx_token_secreto_123', 'segredo_dos_avisos' => 'whsec_segredo_secreto_456'] : null,
@@ -152,7 +159,10 @@ it('activates Conectus inside Encorpus: links, keeps the credentials encrypted, 
         && $r['enderecos'] === ['avisos' => 'https://alfa.exemplo.test/conectus/avisos', 'dominios' => ['https://alfa.exemplo.test']]
         && assinaturaConfere($r, 'segredo-do-conectus-0123456789'));
     Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus'
-        && $r['url'] === 'http://conectus.test' && $r['token'] === 'cnx_token_secreto_123' && $r['empresa'] === 'alfa-cnx' && $r['unidade'] === 'principal');
+        && $r['url'] === 'http://conectus.test' && $r['token'] === 'cnx_token_secreto_123' && $r['empresa'] === 'alfa' && $r['unidade'] === 'principal');
+    // A conexão do Encorpus aponta para o identificador da ligação no Conectus ("alfa"), não para o da
+    // empresa lá ("alfa-cnx"): é por ele que o Conectus reconhece o Encorpus.
+    expect($conectus->identificador_da_ligacao)->toBe('alfa');
 
     // As credenciais nunca vão à tela, aos registros nem ficam abertas no banco.
     $tela = $this->actingAs($admin)->get("/empresas/{$empresa->id}")->getContent();
@@ -234,7 +244,7 @@ it('sends the suspension and the reactivation to every activated system and show
         ->assertSessionHas('resultados', fn ($r) => count($r) === 2 && collect($r)->every(fn ($x) => $x['ok']));
 
     Http::assertSent(fn (Request $r) => $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa' && $r['situacao'] === 'suspensa' && $r['motivo_da_suspensao'] === 'Falta de pagamento');
-    Http::assertSent(fn (Request $r) => $r->url() === 'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx' && $r['situacao'] === 'suspensa');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://conectus.test/api/ecossistema/v1/empresas/alfa-cnx' && $r['situacao'] === 'suspensa');
 
     // Um sistema fora do ar: a empresa reativa aqui e a tela diz qual sistema não recebeu.
     falharCaminhos(['PUT /api/ecossistema/v1/empresas/alfa-cnx']);
@@ -427,7 +437,8 @@ it('warns on adoption when the subsystem is suspended but the company is active,
     [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
     $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
     sistemasDeMentira();
-    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-antiga', 'ativa' => true]];
+    $GLOBALS['ligacoesNoConectus'] = [['sistema' => 'encorpus', 'identificador_externo' => 'alfa-antiga']];
     $GLOBALS['empresaNoConectus'] = ['adotada' => true, 'situacao' => 'suspensa'];
 
     $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasNoErrors();
@@ -437,12 +448,43 @@ it('warns on adoption when the subsystem is suspended but the company is active,
         ->and($passo)->toContain('suspensa em Conectus, mas ativa no Ecossistema');
 });
 
+it('adopts a link kept under another connected system, as the demonstration clinic has it, without touching the old one', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+    sistemasDeMentira();
+    // Como a clínica de demonstração: a conexão do Encorpus usa a ligação "demonstracao", do sistema
+    // ligado "encorpus-demonstracao"; a do sistema "encorpus" é outra, antiga ("alfa-velha").
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'demonstracao', 'ativa' => true]];
+    $GLOBALS['ligacoesNoConectus'] = [
+        ['sistema' => 'encorpus', 'identificador_externo' => 'alfa-velha', 'ativa' => false],
+        ['sistema' => 'encorpus-demonstracao', 'identificador_externo' => 'demonstracao', 'ativa' => true],
+    ];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasNoErrors();
+
+    $conectus->refresh();
+    expect($conectus->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($conectus->identificador_da_ligacao)->toBe('demonstracao')
+        ->and($conectus->sistema_da_ligacao)->toBe('encorpus-demonstracao')
+        ->and($conectus->credenciais)->toBeNull();
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus-demonstracao') && $r['identificador_externo'] === 'demonstracao');
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/ligacoes/encorpus'));
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa/conectus'));
+
+    // Os envios seguintes também vão à ligação que funciona.
+    Provisionamento::enviar($conectus->fresh(), 'teste');
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/ligacoes/encorpus'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus' && $r['empresa'] === 'demonstracao');
+});
+
 it('adopts Conectus inside Encorpus keeping the link and the credentials that already work', function () {
     [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
     $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
     sistemasDeMentira();
-    // O Encorpus já tem a conexão com a empresa alfa-cnx do Conectus (a da produção).
-    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+    // O Encorpus já tem a conexão com a empresa alfa-cnx do Conectus, pela ligação antiga "alfa-antiga"
+    // (como a clínica de demonstração: o identificador da ligação não é o da empresa no Conectus).
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-antiga', 'ativa' => true]];
+    $GLOBALS['ligacoesNoConectus'] = [['sistema' => 'encorpus', 'identificador_externo' => 'alfa-antiga']];
 
     $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasNoErrors();
 
@@ -453,8 +495,14 @@ it('adopts Conectus inside Encorpus keeping the link and the credentials that al
         ->and($passos['ligacao']['mensagem'])->toContain('nada foi gerado')
         ->and($passos['conexao']['mensagem'])->toContain('ficou como está');
 
-    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus') && $r['gerar_credenciais'] === false);
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus') && $r['gerar_credenciais'] === false && $r['identificador_externo'] === 'alfa-antiga');
     Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa/conectus'));
+    expect($conectus->identificador_da_ligacao)->toBe('alfa-antiga');
+
+    // Sincronizar depois mantém a ligação e a conexão no identificador antigo.
+    Provisionamento::enviar($conectus->fresh(), 'teste');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus' && $r['empresa'] === 'alfa-antiga');
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/ligacoes/encorpus') && $r['identificador_externo'] !== 'alfa-antiga');
     Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/conectus/sincronizar'));
     Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
 });
@@ -462,7 +510,8 @@ it('adopts Conectus inside Encorpus keeping the link and the credentials that al
 it('never undoes the connection that already worked when a later adoption step fails', function () {
     [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
     sistemasDeMentira(['POST /ecossistema/v1/empresas/alfa/conectus/testar']);
-    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-antiga', 'ativa' => true]];
+    $GLOBALS['ligacoesNoConectus'] = [['sistema' => 'encorpus', 'identificador_externo' => 'alfa-antiga']];
 
     $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
 
@@ -476,6 +525,7 @@ it('refuses to adopt a connection that points to another company, before changin
     [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
     sistemasDeMentira();
     $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'outra-loja', 'ativa' => true]];
+    $GLOBALS['ligacoesNoConectus'] = [['sistema' => 'encorpus', 'identificador_externo' => 'alfa-antiga']];
 
     $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
 
@@ -483,4 +533,31 @@ it('refuses to adopt a connection that points to another company, before changin
     expect($passo['situacao'])->toBe('falhou')
         ->and($passo['mensagem'])->toContain('"outra-loja"');
     Http::assertNotSent(fn (Request $r) => $r->method() !== 'GET');
+});
+
+it('refuses to adopt when the Conectus company has no link with Encorpus, before changing anything', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    sistemasDeMentira();
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-antiga', 'ativa' => true]];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx']);
+
+    $passo = Ativacao::query()->where('contratacao_id', $conectus->id)->latest('id')->firstOrFail()->passos[0];
+    expect($passo['situacao'])->toBe('falhou')
+        ->and($passo['mensagem'])->toContain('"alfa-antiga"')->toContain('não tem ligação')
+        ->and($conectus->fresh()->identificador_da_ligacao)->toBeNull();
+    Http::assertNotSent(fn (Request $r) => $r->method() !== 'GET');
+});
+
+it('a subsystem activated before the link identifier was kept reads it from the subsystem when syncing', function () {
+    [, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Ativada]);
+    sistemasDeMentira();
+    $GLOBALS['ligacoesNoConectus'] = [['sistema' => 'encorpus', 'identificador_externo' => 'alfa-antiga']];
+
+    Provisionamento::enviar($conectus->fresh(), 'teste');
+
+    expect($conectus->fresh()->identificador_da_ligacao)->toBe('alfa-antiga');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/empresas/alfa-cnx/ligacoes/encorpus') && $r['identificador_externo'] === 'alfa-antiga');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r->url() === 'http://encorpus.test/ecossistema/v1/empresas/alfa/conectus' && $r['empresa'] === 'alfa-antiga');
 });

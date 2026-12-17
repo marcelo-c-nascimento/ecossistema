@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $sistema_id
  * @property int|null $dentro_de_id
  * @property string|null $identificador
+ * @property string|null $identificador_da_ligacao
+ * @property string|null $sistema_da_ligacao O sistema ligado dono da ligação no subsistema (vazio: o do hospedeiro). subsistema: o identificador que a ligação usa no subsistema (o hospedeiro conecta por ele)
  * @property string|null $nome_no_sistema o nome que a empresa tem no sistema (lido na adoção)
  * @property bool $ligado
  * @property array<string, bool> $modulos só os desligados ({"chave": false})

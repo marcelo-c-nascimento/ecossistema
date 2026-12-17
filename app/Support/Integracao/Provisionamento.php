@@ -95,6 +95,77 @@ class Provisionamento
     }
 
     /**
+     * Subsistema: a ligação da empresa (pelo identificador dela no subsistema) com o sistema onde
+     * roda, como o subsistema a devolve; nula se a empresa não existe lá ou não tem essa ligação.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function ligacaoNoSubsistema(Contratacao $contratacao, ?string $identificador = null): ?array
+    {
+        $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+
+        try {
+            $empresa = ClienteDoSistema::para($contratacao->sistema)->get('empresas/'.$contratacao->identificador);
+        } catch (FalhaNoSistema $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+
+            throw $e;
+        }
+
+        $ligacoes = array_values(array_filter(is_array($empresa['ligacoes'] ?? null) ? $empresa['ligacoes'] : [], is_array(...)));
+
+        // A ligação com o identificador que a conexão usa, de qualquer sistema ligado (a clínica de
+        // demonstração se liga pelo sistema "encorpus-demonstracao", não pelo "encorpus").
+        foreach ($identificador !== null && $identificador !== '' ? $ligacoes : [] as $ligacao) {
+            if (($ligacao['identificador_externo'] ?? null) === $identificador) {
+                return $ligacao;
+            }
+        }
+
+        foreach ($ligacoes as $ligacao) {
+            if (($ligacao['sistema'] ?? null) === $hospedeiro->sistema->codigo) {
+                return $ligacao;
+            }
+        }
+
+        return null;
+    }
+
+    /** O sistema ligado dono da ligação no subsistema: o guardado ou, sem ele, o do hospedeiro. */
+    public static function sistemaDaLigacao(Contratacao $contratacao): string
+    {
+        $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+
+        return is_string($contratacao->sistema_da_ligacao) && $contratacao->sistema_da_ligacao !== '' ? $contratacao->sistema_da_ligacao : $hospedeiro->sistema->codigo;
+    }
+
+    /**
+     * Subsistema: o identificador que a ligação usa no subsistema (é por ele que o hospedeiro
+     * conecta). Guardado na ativação; numa contratação ativada antes de ele ser guardado, é lido
+     * do subsistema (e guardado); sem ligação lá, o do hospedeiro (o que a ativação usa).
+     */
+    public static function identificadorDaLigacao(Contratacao $contratacao): string
+    {
+        if (is_string($contratacao->identificador_da_ligacao) && $contratacao->identificador_da_ligacao !== '') {
+            return $contratacao->identificador_da_ligacao;
+        }
+
+        $hospedeiro = $contratacao->dentroDe ?? throw new FalhaNoSistema('Subsistema sem o sistema onde roda.');
+        $ligacao = self::ligacaoNoSubsistema($contratacao);
+        $lida = $ligacao['identificador_externo'] ?? null;
+
+        if (is_string($lida) && $lida !== '') {
+            $contratacao->update(['identificador_da_ligacao' => $lida, 'sistema_da_ligacao' => is_string($ligacao['sistema'] ?? null) ? $ligacao['sistema'] : null]);
+
+            return $lida;
+        }
+
+        return (string) $hospedeiro->identificador;
+    }
+
+    /**
      * Manda o estado atual de uma contratação já ativada ao sistema e registra o resultado
      * (módulos, serviços, situação, desligar e religar). Nunca apaga nada no sistema.
      *
@@ -117,8 +188,9 @@ class Provisionamento
                 $cliente = ClienteDoSistema::para($contratacao->sistema);
                 $cliente->put('empresas/'.$contratacao->identificador, self::corpoDaEmpresa($contratacao));
                 $ativa = $contratacao->ligado && $hospedeiro->ligado;
-                $cliente->put("empresas/{$contratacao->identificador}/ligacoes/{$hospedeiro->sistema->codigo}", [
-                    'identificador_externo' => $hospedeiro->identificador,
+                $ligacao = self::identificadorDaLigacao($contratacao);
+                $cliente->put("empresas/{$contratacao->identificador}/ligacoes/".self::sistemaDaLigacao($contratacao), [
+                    'identificador_externo' => $ligacao,
                     'ativa' => $ativa,
                     'principal' => true,
                     'gerar_credenciais' => false,
@@ -126,7 +198,7 @@ class Provisionamento
                 // Sem o endereço e a unidade: o hospedeiro mantém os que já usa (a conexão adotada segue igual).
                 ClienteDoSistema::para($hospedeiro->sistema)->put("empresas/{$hospedeiro->identificador}/{$contratacao->sistema->codigo}", [
                     'ativa' => $ativa,
-                    'empresa' => $contratacao->identificador,
+                    'empresa' => $ligacao,
                 ]);
                 $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
             } else {

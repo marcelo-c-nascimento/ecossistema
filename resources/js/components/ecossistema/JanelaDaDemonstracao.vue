@@ -165,8 +165,8 @@ function confirmar(): void {
                     >
                 </DialogTitle>
                 <DialogDescription>
-                    Vale para {{ sistemas }}. Os serviços de dentro acompanham
-                    o sistema.
+                    Vale para {{ sistemas }}. Os serviços de dentro acompanham o
+                    sistema.
                 </DialogDescription>
             </DialogHeader>
 
@@ -195,7 +195,9 @@ function confirmar(): void {
                     {{ previa.recusa }}
                 </p>
 
-                <template v-if="previa && !previa.recusa && etapa === 'escolha'">
+                <template
+                    v-if="previa && !previa.recusa && etapa === 'escolha'"
+                >
                     <div class="rounded-md border border-border p-3">
                         <p class="font-medium">O que muda</p>
                         <ul
@@ -245,9 +247,11 @@ function confirmar(): void {
                                     class="mt-0.5 size-3.5 shrink-0"
                                 />
                                 Os dados falsos se misturam aos reais e não dá
-                                para separar depois. O que é da empresa (o nome,
-                                o endereço, o certificado digital) não é
-                                trocado.
+                                para separar depois. Também troca configurações
+                                da empresa: os horários, a agenda, a secretária
+                                virtual, os lembretes do financeiro e um
+                                feriado. O nome, o endereço e o certificado
+                                digital não são trocados.
                             </span>
                         </span>
                     </label>
@@ -271,7 +275,8 @@ function confirmar(): void {
                                 <span class="font-medium"
                                     >Manter os dados como estão</span
                                 >
-                                <span class="block text-xs text-muted-foreground"
+                                <span
+                                    class="block text-xs text-muted-foreground"
                                     >Tudo o que existe fica (inclusive os dados
                                     da demonstração, se foram inseridos).</span
                                 >
@@ -290,7 +295,8 @@ function confirmar(): void {
                             />
                             <span>
                                 <span class="font-medium">Zerar a base</span>
-                                <span class="block text-xs text-muted-foreground"
+                                <span
+                                    class="block text-xs text-muted-foreground"
                                     >Apaga tudo da empresa nesses sistemas e
                                     deixa como empresa nova.
                                     <strong class="text-destructive"
@@ -407,10 +413,11 @@ function confirmar(): void {
                     <ul class="list-disc space-y-1 pl-5">
                         <template v-if="converter">
                             <li>
-                                {{ sistemas }} de {{ previa.empresa.nome }}
-                                (código {{ codigo }}) passam a ser
-                                <strong>demonstração</strong>: faixa no alto,
-                                marca "DEMONSTRAÇÃO" em toda a tela.
+                                {{ sistemas }} de
+                                {{ previa.empresa.nome }} (código {{ codigo }})
+                                passam a ser <strong>demonstração</strong>:
+                                faixa no alto, marca "DEMONSTRAÇÃO" em toda a
+                                tela.
                             </li>
                             <li>
                                 Nenhum WhatsApp nem e-mail sai de verdade
@@ -421,17 +428,18 @@ function confirmar(): void {
                                 <strong
                                     >inserida junto com o que já existe</strong
                                 >: os dados falsos se misturam aos reais e não
-                                dá para separar depois.
+                                dá para separar depois, e as configurações da
+                                empresa (horários, agenda, secretária virtual,
+                                lembretes do financeiro e feriado) são trocadas.
                             </li>
-                            <li v-else>
-                                Nenhum dado é inserido nem apagado.
-                            </li>
+                            <li v-else>Nenhum dado é inserido nem apagado.</li>
                         </template>
                         <template v-else>
                             <li>
-                                {{ sistemas }} de {{ previa.empresa.nome }}
-                                (código {{ codigo }}) deixam de ser
-                                demonstração: somem a faixa e a marca.
+                                {{ sistemas }} de
+                                {{ previa.empresa.nome }} (código {{ codigo }})
+                                deixam de ser demonstração: somem a faixa e a
+                                marca.
                             </li>
                             <li>
                                 O WhatsApp e o e-mail
@@ -445,9 +453,7 @@ function confirmar(): void {
                                 ela fica como empresa nova (não tem volta). Os
                                 administradores continuam e entram como antes.
                             </li>
-                            <li v-else>
-                                Os dados ficam como estão.
-                            </li>
+                            <li v-else>Os dados ficam como estão.</li>
                         </template>
                         <li>
                             Os passos aparecem ao vivo na ficha; se algo falhar
