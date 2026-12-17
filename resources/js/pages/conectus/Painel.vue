@@ -221,7 +221,7 @@ function salvarProvedor(): void {
             <table :class="classeDaTabela">
                 <tbody>
                     <tr v-for="r in ultimas.registros.slice(0, 8)" :key="r.id">
-                        <td class="whitespace-nowrap tabular-nums">
+                        <td class="tabular-nums">
                             {{ dataEHora(r.em) }}
                         </td>
                         <td>{{ r.quem }}</td>

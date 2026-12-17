@@ -134,7 +134,7 @@ const origens: Record<string, string> = {
             </thead>
             <tbody>
                 <tr v-for="r in registros" :key="r.id">
-                    <td class="whitespace-nowrap tabular-nums">
+                    <td class="tabular-nums">
                         {{ dataEHora(r.em) }}
                     </td>
                     <td class="break-words">

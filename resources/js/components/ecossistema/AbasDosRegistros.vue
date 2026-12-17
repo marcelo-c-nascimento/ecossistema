@@ -24,7 +24,7 @@ const classe = (ativa: boolean) =>
 <template>
     <nav
         v-if="sistemas.length"
-        class="flex gap-1 overflow-x-auto border-b border-border"
+        class="flex flex-wrap gap-1 border-b border-border"
         aria-label="De onde são os registros"
     >
         <Link

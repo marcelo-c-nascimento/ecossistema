@@ -324,10 +324,10 @@ const rotuloDoCoolify: Record<string, string> = {
                                     >
                                 </span>
                             </td>
-                            <td class="whitespace-nowrap tabular-nums">
+                            <td class="tabular-nums">
                                 {{ d.visto_em ? dataEHora(d.visto_em) : '—' }}
                             </td>
-                            <td v-if="podeEditar" class="whitespace-nowrap">
+                            <td v-if="podeEditar" class="">
                                 <span class="flex justify-end gap-1">
                                     <Button
                                         size="icon-sm"

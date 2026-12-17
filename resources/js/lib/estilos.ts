@@ -12,10 +12,11 @@ export const classeDoSelect = cn(classeDoCampo, 'h-10 bg-card');
 
 /**
  * A tabela cabe na largura da página: o texto longo quebra dentro da coluna (overflow-wrap:
- * anywhere também encolhe a largura mínima), sem rolagem horizontal.
+ * anywhere também encolhe a largura mínima), sem rolagem horizontal; no celular, o espaço
+ * entre as colunas diminui.
  */
 export const classeDaTabela =
-    'w-full text-left text-sm [&_td]:[overflow-wrap:anywhere] [&_th]:px-5 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase [&_td]:px-5 [&_td]:py-3 [&_tbody_tr]:border-t [&_tbody_tr]:border-border';
+    'w-full text-left text-sm max-sm:table-fixed [&_td]:[overflow-wrap:anywhere] [&_th]:[overflow-wrap:anywhere] [&_th]:px-3 sm:[&_th]:px-5 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase [&_td]:px-3 sm:[&_td]:px-5 [&_td]:py-3 [&_tbody_tr]:border-t [&_tbody_tr]:border-border';
 
 export function dataEHora(iso: string | null | undefined): string {
     if (!iso) {

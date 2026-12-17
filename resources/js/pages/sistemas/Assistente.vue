@@ -130,7 +130,7 @@ function motivo(p: Pergunta): string {
                     v-for="p in lista.pagina.value.data"
                     :key="`${p.empresa.identificador}-${p.codigo}`"
                 >
-                    <td class="whitespace-nowrap tabular-nums">
+                    <td class="tabular-nums">
                         {{ dataEHora(p.em) }}
                     </td>
                     <td class="break-words">
@@ -150,7 +150,7 @@ function motivo(p: Pergunta): string {
                     <td class="min-w-48 break-words">
                         {{ p.pergunta ?? p.consultas.join(', ') }}
                     </td>
-                    <td class="whitespace-nowrap">{{ motivo(p) }}</td>
+                    <td>{{ motivo(p) }}</td>
                 </tr>
                 <tr v-if="!perguntas.length">
                     <td colspan="5" class="text-muted-foreground">

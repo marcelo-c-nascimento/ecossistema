@@ -134,7 +134,7 @@ watch(filtros, () => {
                 </option>
             </select>
         </div>
-        <div v-if="chamados.data.length" class="overflow-x-auto">
+        <div v-if="chamados.data.length" class="min-w-0">
             <table :class="classeDaTabela">
                 <thead>
                     <tr>
@@ -194,7 +194,7 @@ watch(filtros, () => {
                                 title="Não lido"
                             />#{{ c.id }}
                         </td>
-                        <td class="whitespace-nowrap tabular-nums">
+                        <td class="tabular-nums">
                             {{ dataEHora(c.aberto_em) }}
                         </td>
                         <td>
@@ -220,15 +220,15 @@ watch(filtros, () => {
                         >
                             {{ c.urgencia_rotulo }}
                         </td>
-                        <td class="whitespace-nowrap">{{ c.status_rotulo }}</td>
+                        <td>{{ c.status_rotulo }}</td>
                         <td
-                            class="whitespace-nowrap tabular-nums"
+                            class="tabular-nums"
                             :class="c.prazo_estourado ? 'text-destructive' : ''"
                         >
                             {{ c.prazo ? dataEHora(c.prazo) : 'Respondido' }}
                             <span v-if="c.prazo_estourado"> (estourado)</span>
                         </td>
-                        <td class="whitespace-nowrap tabular-nums">
+                        <td class="tabular-nums">
                             {{ dataEHora(c.ultima_mensagem_em) }}
                         </td>
                     </tr>

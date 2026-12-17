@@ -33,7 +33,7 @@ const sentido = computed(() =>
         <button
             v-if="ordenavel"
             type="button"
-            class="-mx-1 inline-flex items-center gap-1 rounded-sm px-1 text-inherit outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            class="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 text-inherit outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             :data-test="`ordenar-${coluna}`"
             @click="lista.ordenarPor(coluna!)"
         >

@@ -220,3 +220,16 @@ it('renders the overview, lists and forms', function () {
     $this->actingAs($admin)->get('/conta/perfil')->assertInertia(fn ($p) => $p->component('conta/Perfil'));
     $this->actingAs($admin)->get('/tipos-de-empresa')->assertNotFound();
 });
+
+it('never reuses the code of a deleted company', function () {
+    $primeira = Empresa::criarComCodigo(['nome' => 'Empresa Um', 'situacao' => SituacaoDaEmpresa::Ativa]);
+    $segunda = Empresa::criarComCodigo(['nome' => 'Empresa Dois', 'situacao' => SituacaoDaEmpresa::Ativa]);
+    $codigo = (int) $segunda->codigo;
+
+    $segunda->delete();
+
+    $terceira = Empresa::criarComCodigo(['nome' => 'Empresa Três', 'situacao' => SituacaoDaEmpresa::Ativa]);
+    expect((int) $terceira->codigo)->toBe($codigo + 1)
+        ->and((int) $primeira->codigo)->toBe($codigo - 1)
+        ->and(Empresa::proximoCodigo())->toBe(str_pad((string) ($codigo + 2), 4, '0', STR_PAD_LEFT));
+});

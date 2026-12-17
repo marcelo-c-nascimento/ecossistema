@@ -208,7 +208,7 @@ const situacao = (): string =>
         descricao="Os 15 webhooks mais recentes deste número."
         sem-padding
     >
-        <div class="overflow-x-auto">
+        <div class="min-w-0">
             <table :class="classeDaTabela">
                 <thead>
                     <tr>
@@ -235,7 +235,7 @@ const situacao = (): string =>
                         :key="r.id"
                         data-test="recebimento"
                     >
-                        <td class="whitespace-nowrap">
+                        <td>
                             {{ dataEHora(r.quando) }}
                         </td>
                         <td>

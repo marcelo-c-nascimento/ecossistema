@@ -57,15 +57,23 @@ class Empresa extends Model
         return DB::transaction(function () use ($atributos) {
             DB::select('select pg_advisory_xact_lock(?)', [7310001]);
 
-            return self::query()->create([...$atributos, 'codigo' => self::proximoCodigo()]);
+            $codigo = self::proximoCodigo();
+            DB::table('ultimo_codigo_de_empresa')->updateOrInsert(['id' => 1], ['ultimo' => (int) $codigo]);
+
+            return self::query()->create([...$atributos, 'codigo' => $codigo]);
         });
     }
 
+    /**
+     * O próximo código: depois do último já dado (o de uma empresa excluída nunca volta) e do maior
+     * entre as empresas que existem.
+     */
     public static function proximoCodigo(): string
     {
         $maior = (int) self::query()->whereRaw("codigo ~ '^[0-9]{4}\$'")->max('codigo');
+        $ultimo = (int) DB::table('ultimo_codigo_de_empresa')->where('id', 1)->value('ultimo');
 
-        return str_pad((string) ($maior + 1), 4, '0', STR_PAD_LEFT);
+        return str_pad((string) (max($maior, $ultimo) + 1), 4, '0', STR_PAD_LEFT);
     }
 
     /** @return BelongsTo<GrupoDeEmpresas, $this> */

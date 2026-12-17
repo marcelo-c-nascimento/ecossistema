@@ -213,7 +213,9 @@ function erroDaTroca(id: number): string | undefined {
                         <th>E-mail</th>
                         <th>Situação</th>
                         <th>Último acesso</th>
-                        <th v-if="podeEditar"><span class="sr-only">Ações</span></th>
+                        <th v-if="podeEditar">
+                            <span class="sr-only">Ações</span>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -268,6 +270,7 @@ function erroDaTroca(id: number): string | undefined {
                                 v-if="trocando !== a.id"
                                 size="sm"
                                 variant="ghost"
+                                class="h-auto max-w-full whitespace-normal"
                                 :data-test="`trocar-email-${a.id}`"
                                 @click="abrirTroca(a)"
                                 ><Pencil /> Trocar e-mail</Button
