@@ -3,6 +3,7 @@
 namespace App\Support\Integracao;
 
 use App\Enums\SituacaoDaAtivacao;
+use App\Enums\SituacaoDaEmpresa;
 use App\Enums\SituacaoDoPasso;
 use App\Models\Ativacao;
 use App\Models\Contratacao;
@@ -215,7 +216,11 @@ class Ativador
             if (($resposta['adotada'] ?? false) === true) {
                 $ativacao->update(['dados' => [...$ativacao->dados, 'adotada' => true]]);
 
-                return "Empresa {$c->identificador} adotada em {$sistema->nome}: nada dela mudou lá; ganhou o código e a marca do Ecossistema. ".$this->lerDoSistema($c, $resposta);
+                return implode(' ', array_filter([
+                    "Empresa {$c->identificador} adotada em {$sistema->nome}: nada dela mudou lá; ganhou o código e a marca do Ecossistema.",
+                    $this->lerDoSistema($c, $resposta),
+                    $this->manterSituacao($ativacao, $resposta),
+                ], fn (string $parte): bool => $parte !== ''));
             }
 
             $gerida = ($resposta['gerida_pelo_ecossistema'] ?? null) === true ? ' Gerida pelo Ecossistema.' : '';
@@ -336,6 +341,45 @@ class Ativador
         }
 
         return $lidos === [] ? '' : 'O Ecossistema leu de lá '.self::juntar($lidos).'.';
+    }
+
+    /**
+     * Na adoção, a situação que a empresa tem no sistema fica: a suspensa lá continua suspensa, e
+     * também no Ecossistema (senão o próximo envio a reativaria lá). Só o sistema principal decide
+     * a situação da empresa no Ecossistema; num subsistema suspenso dentro de um sistema ativo, a
+     * divergência fica avisada (suspender a empresa suspenderia também o sistema onde ele roda).
+     *
+     * @param  array<string, mixed>  $empresa
+     */
+    private function manterSituacao(Ativacao $ativacao, array $empresa): string
+    {
+        $c = $ativacao->contratacao;
+        $nome = $c->sistema->nome;
+        $doEcossistema = $c->empresa;
+        $suspensaNoEcossistema = $doEcossistema->situacao === SituacaoDaEmpresa::Suspensa;
+
+        if (($empresa['situacao'] ?? null) !== 'suspensa') {
+            return $suspensaNoEcossistema && $c->dentro_de_id === null
+                ? "Atenção: a empresa está ativa em {$nome}, mas suspensa no Ecossistema; o próximo envio a suspende lá (reative-a aqui para mantê-la ativa)."
+                : '';
+        }
+
+        if ($suspensaNoEcossistema) {
+            return "A empresa está suspensa em {$nome} e continua suspensa.";
+        }
+
+        if ($c->dentro_de_id !== null) {
+            return "Atenção: a empresa está suspensa em {$nome}, mas ativa no Ecossistema; o próximo envio a reativa lá (suspenda a empresa aqui para mantê-la suspensa).";
+        }
+
+        $motivo = is_string($empresa['motivo_da_suspensao'] ?? null) && trim($empresa['motivo_da_suspensao']) !== ''
+            ? mb_substr(trim($empresa['motivo_da_suspensao']), 0, 255)
+            : "Suspensa em {$nome} antes da adoção.";
+
+        $doEcossistema->update(['situacao' => SituacaoDaEmpresa::Suspensa, 'suspensa_em' => now(), 'motivo_da_suspensao' => $motivo]);
+        Registros::registrar('empresa.suspensa', "A empresa {$doEcossistema->nome} ficou suspensa no Ecossistema, como está em {$nome} (lido na adoção): {$motivo}", $doEcossistema, ['contratacao' => $c->id, 'ativacao' => $ativacao->id, 'adocao' => true], $ativacao->usuario);
+
+        return "A empresa está suspensa em {$nome}: continua suspensa, lá e no Ecossistema.";
     }
 
     /** @param  list<string>  $partes */

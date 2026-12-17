@@ -1,12 +1,14 @@
 <?php
 
 use App\Enums\SituacaoDaAtivacao;
+use App\Enums\SituacaoDaEmpresa;
 use App\Models\Ativacao;
 use App\Models\Contratacao;
 use App\Models\Empresa;
 use App\Models\Registro;
 use App\Support\Integracao\Ativador;
 use App\Support\Integracao\FalhaNoSistema;
+use App\Support\Integracao\Provisionamento;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -16,6 +18,7 @@ beforeEach(function () {
     configurarApis();
     Sleep::fake();
     $GLOBALS['conexaoNoEncorpus'] = [];
+    $GLOBALS['empresaNoConectus'] = [];
 });
 
 /** A assinatura que o sistema confere, refeita a partir do pedido. */
@@ -79,7 +82,7 @@ function sistemasDeMentira(array $falhar = []): void
         return match (true) {
             $chave === 'PUT /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => 'em_criacao']), 201),
             $chave === 'GET /ecossistema/v1/empresas/alfa' => Http::response(empresaDaApi('alfa', 'Clínica Alfa', ['situacao' => ++$consultas === 1 ? 'em_criacao' : 'ativa', 'subsistemas' => $GLOBALS['conexaoNoEncorpus']])),
-            $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa')),
+            $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx' => Http::response(empresaDaApi('alfa-cnx', 'Clínica Alfa', $GLOBALS['empresaNoConectus'])),
             $chave === 'PUT /api/ecossistema/v1/empresas/alfa-cnx/ligacoes/encorpus' => Http::response([
                 'ligacao' => ['sistema' => 'encorpus', 'identificador_externo' => 'alfa', 'ativa' => true, 'principal' => true],
                 'credenciais' => $r->data()['gerar_credenciais'] ?? false ? ['token' => 'cnx_token_secreto_123', 'segredo_dos_avisos' => 'whsec_segredo_secreto_456'] : null,
@@ -390,6 +393,48 @@ it('adopts a company already in use in the system without changing anything ther
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/modulos/financeiro", ['ligado' => true])->assertSessionHasNoErrors();
     Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r['nome'] === 'Clínica Alfa da Produção'
         && $r['modulos']['financeiro'] === true && $r['servicos'] === ['enfeites' => false, 'suporte' => true]);
+});
+
+it('keeps a company suspended in the system suspended on adoption, there and in the Ecosystem', function () {
+    [$empresa, $encorpus] = empresaComEncorpus();
+    $encorpus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+    $naProducao = empresaDaApi('alfa', 'Clínica Alfa', ['adotada' => true, 'gerida_pelo_ecossistema' => true, 'situacao' => 'suspensa', 'motivo_da_suspensao' => 'Contrato em revisão']);
+    Http::fake(fn (Request $r) => match ($r->method()) {
+        'PUT' => Http::response($naProducao),
+        'GET' => Http::response([...$naProducao, 'adotada' => null]),
+        default => Http::response(['mensagem' => 'Nada deveria ser apagado.'], 500),
+    });
+    $admin = administrador();
+
+    $this->actingAs($admin)->post("/empresas/{$empresa->id}/sistemas/{$encorpus->id}/ativar", ['identificador' => 'alfa'])->assertSessionHasNoErrors();
+
+    $empresa->refresh();
+    $passo = Ativacao::query()->where('contratacao_id', $encorpus->id)->latest('id')->firstOrFail()->passos[0]['mensagem'];
+    expect($encorpus->fresh()->situacao_da_ativacao)->toBe(SituacaoDaAtivacao::Ativada)
+        ->and($empresa->situacao)->toBe(SituacaoDaEmpresa::Suspensa)
+        ->and($empresa->motivo_da_suspensao)->toBe('Contrato em revisão')
+        ->and($passo)->toContain('continua suspensa, lá e no Ecossistema')
+        ->and(Registro::query()->where('acao', 'empresa.suspensa')->where('alvo_id', $empresa->id)->sole()->descricao)->toContain('lido na adoção');
+
+    // O próximo envio manda a empresa suspensa: nada a reativa lá.
+    Http::fake(['*' => Http::response($naProducao)]);
+    Provisionamento::enviar($encorpus->fresh(), 'teste');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && $r['situacao'] === 'suspensa' && $r['motivo_da_suspensao'] === 'Contrato em revisão');
+    Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT' && $r['situacao'] === 'ativa');
+});
+
+it('warns on adoption when the subsystem is suspended but the company is active, without suspending the host', function () {
+    [$empresa, , $conectus] = empresaComEncorpus(encorpusAtivado: true, comConectus: true);
+    $conectus->update(['situacao_da_ativacao' => SituacaoDaAtivacao::Antiga]);
+    sistemasDeMentira();
+    $GLOBALS['conexaoNoEncorpus'] = ['conectus' => ['ligado' => true, 'empresa' => 'alfa-cnx', 'ativa' => true]];
+    $GLOBALS['empresaNoConectus'] = ['adotada' => true, 'situacao' => 'suspensa'];
+
+    $this->actingAs(administrador())->post("/empresas/{$empresa->id}/sistemas/{$conectus->id}/ativar", ['identificador' => 'alfa-cnx'])->assertSessionHasNoErrors();
+
+    $passo = collect(Ativacao::query()->where('contratacao_id', $conectus->id)->latest('id')->firstOrFail()->passos)->keyBy('chave')['empresa']['mensagem'];
+    expect($empresa->fresh()->situacao)->toBe(SituacaoDaEmpresa::Ativa)
+        ->and($passo)->toContain('suspensa em Conectus, mas ativa no Ecossistema');
 });
 
 it('adopts Conectus inside Encorpus keeping the link and the credentials that already work', function () {
