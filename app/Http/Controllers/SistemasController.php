@@ -9,6 +9,7 @@ use App\Support\Integracao\ClienteDoSistema;
 use App\Support\Integracao\FalhaNoSistema;
 use App\Support\Integracao\TelasDoConectus;
 use App\Support\Registros\Registros;
+use App\Support\VersaoDoCodigo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -83,7 +84,8 @@ class SistemasController extends Controller
                 'soServico' => $sistema->soServico(),
                 'temSegredo' => filled($sistema->segredo_da_api),
                 'estado' => $estado === [] ? null : [
-                    'versao' => $estado['versao'] ?? null,
+                    // Só o número (X.Y.Z): o que foi lido antes, com o código do commit, também.
+                    'versao' => VersaoDoCodigo::numerica($estado['versao'] ?? null),
                     'servicos' => $estado['servicos'] ?? [],
                     'subsistemas' => $estado['subsistemas'] ?? [],
                     'caracteristicas' => $estado['caracteristicas'] ?? (object) [],
@@ -170,7 +172,8 @@ class SistemasController extends Controller
         }
 
         $sistema->update(['estado' => $estado, 'estado_lido_em' => now()]);
-        $versao = is_string($estado['versao'] ?? null) ? " (versão {$estado['versao']})" : '';
+        $numero = VersaoDoCodigo::numerica($estado['versao'] ?? null);
+        $versao = $numero !== null ? " (versão {$numero})" : '';
         Registros::registrar('sistema.conexao_testada', "Testou a conexão com {$sistema->nome}: respondeu{$versao}.", $sistema);
 
         return back()->with('toast', ['type' => 'success', 'message' => "{$sistema->nome} respondeu{$versao}."]);

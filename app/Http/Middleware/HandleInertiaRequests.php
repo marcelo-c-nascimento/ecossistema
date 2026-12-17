@@ -43,7 +43,7 @@ class HandleInertiaRequests extends Middleware
                 ? Sistema::query()->servicos()->orderBy('nome')->get(['codigo', 'nome'])
                 : [],
             'toast' => fn () => $this->toast($request),
-            // A versão do código em execução (git describe, o arquivo VERSAO do build ou "desconhecida").
+            // A versão do código em execução, só o número X.Y.Z (o arquivo VERSAO, a última tag ou "desconhecida").
             'versao' => fn () => app(VersaoDoCodigo::class)->atual(),
             // O resultado do envio a cada sistema (suspender, reativar, módulos, desligar).
             'resultados' => fn () => $request->hasSession() ? $request->session()->get('resultados') : null,
