@@ -816,6 +816,31 @@ function previsualizar(data: Data): void {
     });
 }
 
+/** A data que está na tela agora (null: nenhuma). */
+const dataDaPrevia = computed(
+    () => props.datas.find((d) => d.id === previa.value) ?? null,
+);
+
+/** O botão da data: pré-visualiza ou, se é ela que está na tela, para. */
+function alternarPrevia(data: Data): void {
+    if (previa.value === data.id) {
+        pararPrevia();
+    } else {
+        previsualizar(data);
+    }
+}
+
+/** O seletor do cartão Pré-visualização: outra data ou nenhuma (para). */
+function escolherDataDaPrevia(valor: string): void {
+    const data = props.datas.find((d) => String(d.id) === valor);
+
+    if (data) {
+        previsualizar(data);
+    } else {
+        pararPrevia();
+    }
+}
+
 // Mudou qualquer controle (zoom, camadas, transparência, efeito, multiplicador, tema ou uma
 // imagem): a pré-visualização aberta acompanha na hora.
 watch(
@@ -925,18 +950,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
         sobretitulo="Serviços"
         titulo="Enfeites de datas especiais"
         descricao="Uma moldura por cima da janela dos sistemas, nas datas ligadas, com as imagens enviadas aqui para cada data (topo, laterais, rodapé e fundo). Data sem o Topo não mostra nada. O clique sempre passa. Vale para todos os sistemas e empresas; cada pessoa pode desligar para si ou mudar o zoom e a transparência. Tudo o que é salvo aqui avisa os sistemas na hora."
-    >
-        <template #acoes>
-            <Button
-                v-if="previa !== null"
-                variant="outline"
-                data-test="parar-previa"
-                @click="pararPrevia"
-            >
-                <EyeOff /> Parar a pré-visualização
-            </Button>
-        </template>
-    </CabecalhoDaPagina>
+    />
 
     <p
         v-if="!administrador"
@@ -1088,9 +1102,59 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
 
     <CardDeSecao
         titulo="Pré-visualização"
-        descricao="Em cada data, “Pré-visualizar” mostra a moldura por cima desta tela com o mesmo script que os sistemas carregam, com as imagens enviadas, o zoom de cada peça, as camadas, a transparência e o efeito do mouse dos controles (mesmo sem salvar). Data sem o Topo não mostra nada."
+        descricao="“Pré-visualizar” (na linha de cada data ou aqui) mostra a moldura por cima desta tela com o mesmo script que os sistemas carregam, com as imagens enviadas, o zoom de cada peça, as camadas, a transparência e o efeito do mouse dos controles (mesmo sem salvar). Data sem o Topo não mostra nada."
         class="mb-6"
     >
+        <div
+            class="mb-4 flex flex-wrap items-end gap-3"
+            data-test="data-da-previa"
+        >
+            <Campo
+                rotulo="Data em pré-visualização"
+                para="escolher-data-da-previa"
+                class="w-64"
+            >
+                <select
+                    id="escolher-data-da-previa"
+                    :value="previa === null ? '' : String(previa)"
+                    :class="classeDoSelect"
+                    data-test="escolher-data-da-previa"
+                    @change="
+                        escolherDataDaPrevia(
+                            ($event.target as HTMLSelectElement).value,
+                        )
+                    "
+                >
+                    <option value="">Nenhuma</option>
+                    <option
+                        v-for="d in datas"
+                        :key="d.id"
+                        :value="String(d.id)"
+                        :disabled="!d.pecas.topo"
+                    >
+                        {{ d.nome }}{{ d.pecas.topo ? '' : ' (sem topo)' }}
+                    </option>
+                </select>
+            </Campo>
+            <p class="pb-2 text-sm" data-test="previa-atual">
+                <template v-if="dataDaPrevia">
+                    <Eye class="mr-1 inline size-4" /> Vendo agora:
+                    <strong>{{ dataDaPrevia.nome }}</strong>
+                </template>
+                <span v-else class="text-muted-foreground"
+                    >Nenhuma data em pré-visualização.</span
+                >
+            </p>
+            <Button
+                v-if="previa !== null"
+                type="button"
+                variant="outline"
+                data-test="parar-previa"
+                @click="pararPrevia"
+            >
+                <EyeOff /> Parar a pré-visualização
+            </Button>
+        </div>
         <div class="flex flex-wrap items-end gap-6">
             <Campo
                 rotulo="Tema da pré-visualização"
@@ -1196,6 +1260,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                             :lista="lista.controle"
                             >Cruza com</TituloDaColuna
                         >
+                        <th><span class="sr-only">Pré-visualização</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1246,6 +1311,22 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                             </span>
                             <span v-else class="text-muted-foreground">—</span>
                         </td>
+                        <td class="text-right">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :data-test="`alternar-previa-${d.id}`"
+                                @click.stop="alternarPrevia(d)"
+                            >
+                                <template v-if="previa === d.id">
+                                    <EyeOff /> Parar a pré-visualização
+                                </template>
+                                <template v-else>
+                                    <Eye /> Pré-visualizar
+                                </template>
+                            </Button>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -1279,9 +1360,12 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                 variant="outline"
                 size="sm"
                 :data-test="`previa-${dataAberta.id}`"
-                @click="previsualizar(dataAberta)"
+                @click="alternarPrevia(dataAberta)"
             >
-                <Eye /> Pré-visualizar
+                <template v-if="previa === dataAberta.id">
+                    <EyeOff /> Parar a pré-visualização
+                </template>
+                <template v-else> <Eye /> Pré-visualizar </template>
             </Button>
             <Button
                 type="button"
