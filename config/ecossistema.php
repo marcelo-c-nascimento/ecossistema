@@ -20,6 +20,9 @@ return [
         'diarios' => (int) env('ECOSSISTEMA_BACKUP_DIARIOS', 14),
         'semanais' => (int) env('ECOSSISTEMA_BACKUP_SEMANAIS', 8),
         'mensais' => (int) env('ECOSSISTEMA_BACKUP_MENSAIS', 12),
+        // O Início avisa "atrasado" quando o último backup que deu certo (do Ecossistema ou do
+        // Conectus, ambos diários) passou deste tanto de horas.
+        'atraso_em_horas' => (int) env('ECOSSISTEMA_BACKUP_ATRASO_EM_HORAS', 26),
     ],
 
 ];

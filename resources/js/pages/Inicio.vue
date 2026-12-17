@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Deferred, Head, Link } from '@inertiajs/vue3';
+import { TriangleAlert } from '@lucide/vue';
+import { computed } from 'vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 import RodapeDaLista from '@/components/listas/RodapeDaLista.vue';
 import TituloDaColuna from '@/components/listas/TituloDaColuna.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { useListaNaMemoria } from '@/composables/useListaDaTela';
 import { classeDaTabela, dataEHora } from '@/lib/estilos';
@@ -21,6 +24,22 @@ type LinhaDoSistema = {
     pendentes: number;
 };
 
+type SituacaoDoBackup = {
+    sistema: string;
+    situacao:
+        | 'ok'
+        | 'falhou'
+        | 'atrasado'
+        | 'nunca'
+        | 'sem_configuracao'
+        | 'sem_resposta';
+    alerta: boolean;
+    mensagem: string;
+    ultimo_em: string | null;
+    ultimo_ok_em: string | null;
+    horario: string | null;
+};
+
 const props = defineProps<{
     totais: {
         empresasAtivas: number;
@@ -32,7 +51,22 @@ const props = defineProps<{
     };
     sistemas: LinhaDoSistema[];
     registros: Registro[];
+    /** Adiado: chega depois da página (o do Conectus vem da API dele). */
+    backups?: SituacaoDoBackup[];
 }>();
+
+const backupsComAlerta = computed(() =>
+    (props.backups ?? []).filter((b) => b.alerta),
+);
+
+const ROTULO_DO_BACKUP: Record<SituacaoDoBackup['situacao'], string> = {
+    ok: 'Em dia',
+    falhou: 'Falhou',
+    atrasado: 'Atrasado',
+    nunca: 'Nunca rodou',
+    sem_configuracao: 'Não configurado',
+    sem_resposta: 'Sem resposta',
+};
 
 const lista = useListaNaMemoria(() => props.sistemas, {
     chave: 'ecossistema:inicio:sistemas',
@@ -92,6 +126,66 @@ const cartao =
             </p>
         </Link>
     </div>
+
+    <CardDeSecao
+        titulo="Backups"
+        descricao="O último backup do Ecossistema e do Conectus (banco e arquivos, todo dia de madrugada)."
+        sem-padding
+    >
+        <Deferred data="backups">
+            <template #fallback>
+                <p class="px-5 py-4 text-sm text-muted-foreground">
+                    Conferindo os backups…
+                </p>
+            </template>
+            <div
+                v-if="backupsComAlerta.length"
+                class="px-5 pt-4"
+                data-test="alerta-backup"
+            >
+                <Alert variant="destructive">
+                    <TriangleAlert />
+                    <AlertTitle>Backup precisa de atenção</AlertTitle>
+                    <AlertDescription>
+                        <p v-for="b in backupsComAlerta" :key="b.sistema">
+                            <strong>{{ b.sistema }}:</strong> {{ b.mensagem }}
+                        </p>
+                    </AlertDescription>
+                </Alert>
+            </div>
+            <table :class="classeDaTabela">
+                <thead>
+                    <tr>
+                        <th>Sistema</th>
+                        <th>Situação</th>
+                        <th>Último backup</th>
+                        <th>Último que deu certo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="b in backups ?? []"
+                        :key="b.sistema"
+                        :data-test="`backup-${b.sistema}`"
+                    >
+                        <td class="font-medium">{{ b.sistema }}</td>
+                        <td>
+                            <Badge
+                                :variant="b.alerta ? 'destructive' : 'success'"
+                                >{{ ROTULO_DO_BACKUP[b.situacao] }}</Badge
+                            >
+                        </td>
+                        <td class="tabular-nums">
+                            {{ dataEHora(b.ultimo_em) }}
+                        </td>
+                        <td class="tabular-nums">
+                            {{ dataEHora(b.ultimo_ok_em) }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </Deferred>
+    </CardDeSecao>
 
     <CardDeSecao
         titulo="Quem tem cada sistema"

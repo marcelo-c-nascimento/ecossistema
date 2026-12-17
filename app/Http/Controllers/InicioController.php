@@ -8,12 +8,14 @@ use App\Models\Contratacao;
 use App\Models\Empresa;
 use App\Models\Registro;
 use App\Models\Sistema;
+use App\Support\Backup\SituacaoDosBackups;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Início: a visão geral (empresas, sistemas e em que pé está a ativação de cada um) e as
- * últimas ações.
+ * Início: a visão geral (empresas, sistemas e em que pé está a ativação de cada um), o último
+ * backup do Ecossistema e do Conectus (com alerta quando falhou ou atrasou) e as últimas ações. O
+ * backup vem depois da página (adiado), para o Início não esperar a resposta do Conectus.
  */
 class InicioController extends Controller
 {
@@ -48,6 +50,7 @@ class InicioController extends Controller
                     'pendentes' => $conta(['nao_ativada', 'falhou', 'em_andamento']),
                 ];
             }),
+            'backups' => Inertia::defer(fn (): array => SituacaoDosBackups::todas()),
             'registros' => Registro::query()->latest('id')->limit(10)->get()
                 ->map(fn (Registro $r) => RegistrosController::linha($r)),
         ]);

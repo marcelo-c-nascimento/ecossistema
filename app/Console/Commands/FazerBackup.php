@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\BackupExecutado;
 use App\Support\Backup\BackupDoEcossistema;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * O backup do banco e de storage/app para o repositório restic (RESTIC_REPOSITORY), com a retenção
  * no fim. Uma parte que falha não impede as outras; o comando termina com 1 e o erro vai ao log.
+ * Cada execução fica gravada (BackupExecutado): o Início mostra a última e avisa quando falhou
+ * ou atrasou.
  */
 class FazerBackup extends Command
 {
@@ -24,12 +27,14 @@ class FazerBackup extends Command
             return self::FAILURE;
         }
 
+        $inicio = now()->toImmutable();
         $partes = ['Banco' => BackupDoEcossistema::doBanco(), 'Arquivos' => BackupDoEcossistema::dosArquivos()];
 
         if (! $this->option('sem-retencao')) {
             $partes['Retenção'] = BackupDoEcossistema::aplicarRetencao();
         }
 
+        BackupExecutado::registrar($inicio, $partes);
         $falhou = false;
 
         foreach ($partes as $parte => $resultado) {

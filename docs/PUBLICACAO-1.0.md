@@ -18,8 +18,8 @@ Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema
 | Sistema     | No ar hoje | Vai para | Commits desde a tag | Migrations novas                                                        |
 | ----------- | ---------- | -------- | ------------------- | ----------------------------------------------------------------------- |
 | Encorpus    | v0.47.0    | v1.0.0   | 88                  | 11 em cada clínica + 3 no central                                       |
-| Conectus    | v0.4.0     | v1.0.0   | 97                  | 24                                                                      |
-| Ecossistema | (nenhuma)  | v1.0.0   | 29 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
+| Conectus    | v0.4.0     | v1.0.0   | 98                  | 25                                                                      |
+| Ecossistema | (nenhuma)  | v1.0.0   | 30 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
 
 **Migrations que mexem em dado que já existe (nenhuma apaga dado da clínica):**
 
@@ -31,7 +31,8 @@ Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema
     - Duas migrations antigas (de 04/11) foram editadas; em produção elas já rodaram, então não rodam de novo.
 - **Conectus:**
     - `perguntas_frequentes_a_partir_do_conhecimento`: o texto livre "Informações da empresa" (`ia.informacoes`) vira o **primeiro** item das perguntas frequentes, **ativo**, "Informações da empresa", marcado para revisar quando a clínica quiser. As antigas "Perguntas e respostas" viram perguntas frequentes **ativas** (as sem resposta, inativas). As chaves antigas ficam guardadas.
-    - `perguntas_frequentes_migradas_aprovadas`: os itens ativos que vieram daí nascem aprovados pela análise. Sem isso, a análise automática (a cada dez minutos) poderia tirar da secretária, como "a revisar", o que ela já sabia. **A secretária continua sabendo o mesmo que antes** (veja o passo F8).
+    - `perguntas_frequentes_migradas_aprovadas`: os itens ativos que vieram daí nascem aprovados pela análise. Sem isso, a análise automática (a cada dez minutos) poderia tirar da secretária, como "a revisar", o que ela já sabia. Os itens que vieram da migração também ficam fora do limite de 60 itens que a secretária lê: nenhuma empresa perde pergunta. **A secretária continua sabendo o mesmo que antes** (veja o passo F8).
+    - `backups_executados`: tabela nova, com cada execução do `conectus:backup`, para o Início do Ecossistema mostrar o último backup. Não mexe em dado existente.
     - `variacoes_do_aniversario`, `brinde_unico_do_aniversario` e `configuracoes_e_beneficios_do_aniversario`: os textos, as fotos, o modo e os códigos do aniversário passam ao modelo novo, com as configurações e os benefícios concedidos. Os códigos já entregues, e a baixa deles, viram benefícios. As colunas e chaves antigas saem depois de copiadas.
     - Nas campanhas, o desconto inteiro vira o percentual do desconto oferecido. Ele fica desligado, como antes, quando o desconto só existia no texto.
     - `modulos_da_empresa`: com o perfil "clinica", desliga Cupons, Catálogo, Vendas do ERP, Clientes VIP, Metas e Perguntas de fechamento. É exatamente o que esse perfil já escondia na v0.4.0, em que a clínica só mandava a felicitação de aniversário.
@@ -76,16 +77,16 @@ Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema
 
 ### A1. Decisões tomadas
 
-| Decisão                                   | Como ficou                                                                                                                                                           |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1. Como publicar o Ecossistema           | Pronto, no modelo do Conectus: veja a etapa C e `ecossistema/docs/PRODUCAO.md`.                                                                                      |
-| D2. Backup do Ecossistema                 | Pronto: `ecossistema:backup` e `ecossistema:restaurar`, às 4h, num bucket só dele (B7, C7 e H8).                                                                     |
-| D3. Os números das tags                   | v1.0.0 nos três. O `VERSAO` do Ecossistema já está em 1.0.0, e a publicação dele para se a tag for outro número.                                                     |
-| D4. Suporte e Enfeites na Spazio          | **Ficam ligados**, como a adoção lê. Os Enfeites só aparecem depois que as imagens forem enviadas (G).                                                               |
-| D5. A janela e o aviso à clínica          | Seu: A5 e seção J.                                                                                                                                                   |
-| D6. E-mail do Ecossistema                 | **Sobe sem e-mail** (`MAIL_MAILER=log`). Os usuários nascem pelo terminal (C6) e em **Usuários**; a senha esquecida é refeita com `ecossistema:redefinir-acesso`.    |
-| D7. "Informações da empresa"              | Resolvida no código: o texto nasce ativo e aprovado; a secretária sabe o mesmo que antes (F8).                                                                       |
-| D8. O par Conectus novo e Encorpus antigo | Ensaiado (item 6 do ensaio): a clínica abre, o Conectus embutido carrega, o envio e o recebimento funcionam. A janela entre o E2 e o E3 continua curta, por cautela. |
+| Decisão                                   | Como ficou                                                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1. Como publicar o Ecossistema           | Pronto, no modelo do Conectus: veja a etapa C e `ecossistema/docs/PRODUCAO.md`.                                                                                                                   |
+| D2. Backup do Ecossistema                 | Pronto: `ecossistema:backup` e `ecossistema:restaurar`, às 4h, num bucket só dele (B7, C7 e H8). O Início mostra o último backup do Ecossistema e do Conectus, com alerta quando falha ou atrasa. |
+| D3. Os números das tags                   | v1.0.0 nos três. O `VERSAO` do Ecossistema já está em 1.0.0, e a publicação dele para se a tag for outro número.                                                                                  |
+| D4. Suporte e Enfeites na Spazio          | **Ficam ligados**, como a adoção lê. Os Enfeites só aparecem depois que as imagens forem enviadas (G).                                                                                            |
+| D5. A janela e o aviso à clínica          | Seu: A5 e seção J.                                                                                                                                                                                |
+| D6. E-mail do Ecossistema                 | **Sobe sem e-mail** (`MAIL_MAILER=log`). Os usuários nascem pelo terminal (C6) e em **Usuários**; a senha esquecida é refeita com `ecossistema:redefinir-acesso`.                                 |
+| D7. "Informações da empresa"              | Resolvida no código: o texto nasce ativo e aprovado; a secretária sabe o mesmo que antes (F8).                                                                                                    |
+| D8. O par Conectus novo e Encorpus antigo | Ensaiado (item 6 do ensaio): a clínica abre, o Conectus embutido carrega, o envio e o recebimento funcionam. A janela entre o E2 e o E3 continua curta, por cautela.                              |
 
 **Fazer:** nada, além de conferir que concorda com a tabela.
 
@@ -107,7 +108,7 @@ git -C ~/Projetos/conectus merge-base --is-ancestor origin/main v1 && echo "cone
 
 - Encorpus e Conectus no `v1`, o Ecossistema no `main`, sem arquivo alterado.
 - As duas linhas "main é ancestral do v1" aparecem.
-- O Conectus tem os commits `e31e940` (o compose com as variáveis do Ecossistema) e `89301be` (as perguntas frequentes nascem ativas e aprovadas), e o Ecossistema tem o `997f9e0` (a fila) e o commit do empacotamento e do backup, o mesmo que trouxe esta versão do roteiro.
+- O Conectus tem os commits `e31e940` (o compose com as variáveis do Ecossistema) e `89301be` e `1672934` (as perguntas frequentes nascem ativas, aprovadas e fora do limite; o backup gravado para o Início do Ecossistema), e o Ecossistema tem o `997f9e0` (a fila) e o commit do empacotamento e do backup, o mesmo que trouxe esta versão do roteiro.
 
 **Se der errado:** não comece. Se o main não for ancestral do v1, a fusão do passo E não será um fast-forward. Me chame.
 
@@ -579,7 +580,7 @@ cd ~/Projetos/conectus && git tag -a v1.0.0 -m "Conectus v1.0.0" && git push --f
     printenv CONECTUS_VERSAO
     ```
 
-    O esperado: a última migration é `2027_02_10_000100_configuracoes_e_beneficios_do_aniversario`, e a versão é `1.0.0`.
+    O esperado: a última migration é `2027_02_11_000100_backups_executados`, e a versão é `1.0.0`.
 
 4. No **Logs** da fila e do agendador, nenhum erro repetido.
 5. O WAHA reconectou. A sessão do WhatsApp fica no volume do WAHA; confira no Encorpus, em Conectus › Configurações › Números de WhatsApp.
@@ -702,9 +703,9 @@ O **Suporte** e os **Enfeites** aparecem ativados dentro do Encorpus, lidos da c
 
 ### F6. Adotar o Conectus dentro do Encorpus
 
-**Onde:** no painel do Encorpus da empresa: ligar o **Conectus** dentro dele. Não sei o rótulo exato do botão; a rota é a de "ligar dentro".
+**Onde:** na empresa, aba **Sistemas**, cartão **Encorpus**, seção **"Dentro de Encorpus"**, linha **Conectus**.
 
-**Fazer:** no painel do Conectus que aparece:
+**Fazer:** marque a caixa ao lado de **"Desligado"** (ela passa a **"Ligado"**). Embaixo da linha aparece o painel do Conectus:
 
 1. **Identificador no sistema**: o slug da empresa no Conectus, anotado no A4.
 2. **Ativar**.
@@ -739,6 +740,7 @@ O **Suporte** e os **Enfeites** aparecem ativados dentro do Encorpus, lidos da c
 
 - O item "Informações da empresa" está **Ativa**, com o texto de antes.
 - O filtro **Valendo agora** mostra esse item e as perguntas antigas com resposta.
+- Nenhuma pergunta antiga fica de fora: o limite de 60 itens que a secretária lê vale só para os itens criados depois da subida. Os que vieram da migração vão sempre, como antes, quando não havia limite.
 
 **Se der errado:** o texto original continua guardado (`ia.informacoes`). Se o item não estiver ativo, ative-o na tela.
 
@@ -866,7 +868,7 @@ restic snapshots --host conectus                # no Terminal do Conectus
 restic snapshots --host ecossistema             # no Terminal do Ecossistema
 ```
 
-**Conferir:** há snapshots das 3h (Encorpus), das 3h30 (Conectus) e das 4h (Ecossistema), cada um com o banco e os arquivos.
+**Conferir:** há snapshots das 3h (Encorpus), das 3h30 (Conectus) e das 4h (Ecossistema), cada um com o banco e os arquivos. No **Início do Ecossistema**, o cartão **Backups** mostra o Ecossistema e o Conectus **"Em dia"**, sem o alerta vermelho "Backup precisa de atenção".
 
 **Se der errado:** rode à mão (B1, B3 e, no Ecossistema, `php artisan ecossistema:backup`) e veja o **Logs** do agendador de cada um.
 
@@ -876,7 +878,7 @@ restic snapshots --host ecossistema             # no Terminal do Ecossistema
 
 Antes de qualquer volta, faça de novo o backup do B1 e do B3: ele guarda o que a clínica fez na versão nova.
 
-O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `php artisan migrate:status` (no Encorpus, `php artisan clinicas:executar "migrate:status"`) que as migrations novas estão todas no mesmo lote, o mais alto. Se uma subida falhou e foi repetida, pode haver dois lotes: nesse caso, use `--step=` com o número de migrations novas (24 no Conectus, 11 em cada clínica do Encorpus).
+O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `php artisan migrate:status` (no Encorpus, `php artisan clinicas:executar "migrate:status"`) que as migrations novas estão todas no mesmo lote, o mais alto. Se uma subida falhou e foi repetida, pode haver dois lotes: nesse caso, use `--step=` com o número de migrations novas (25 no Conectus, 11 em cada clínica do Encorpus).
 
 | Etapa                                   | Como desfazer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -884,7 +886,7 @@ O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `p
 | C (Ecossistema)                         | Pare ou apague o recurso no Coolify e o registro DNS. O bucket do backup (B7) pode ficar. Não afeta o Encorpus nem o Conectus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | D (segredos)                            | Remova as variáveis novas. Com o código antigo, elas são ignoradas.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | E1 (fusão no main)                      | Sem tag, nada foi publicado. Se precisar, `git push --force-with-lease origin <commit-da-tag>:main`. O commit da v0.4.0 é `1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`; o da v0.47.0 é `aeee18b045eac3c70055c35463f38ea983106b18`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| E2 (Conectus), se o contêiner subiu     | **1)** No Terminal do contêiner conectus **novo**: `php artisan migrate:rollback --force`. Desfaz o lote da subida (as 24 migrations). Ensaiado: volta ao esquema da v0.4.0 sem perder dado antigo; perde o que foi criado depois nas tabelas novas (chamados, perguntas frequentes, benefícios de campanha). **2)** Imagem antiga: num computador com `docker login ghcr.io` de escrita, rode `docker pull ghcr.io/marcelo-c-nascimento/conectus:1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`, depois `docker tag` da mesma imagem como `:latest`, e `docker push ghcr.io/marcelo-c-nascimento/conectus:latest`. **3)** No Coolify, **Redeploy** do recurso. **4)** O Painel MarkCel volta em `/markcel`. |
+| E2 (Conectus), se o contêiner subiu     | **1)** No Terminal do contêiner conectus **novo**: `php artisan migrate:rollback --force`. Desfaz o lote da subida (as 25 migrations). Ensaiado: volta ao esquema da v0.4.0 sem perder dado antigo; perde o que foi criado depois nas tabelas novas (chamados, perguntas frequentes, benefícios de campanha). **2)** Imagem antiga: num computador com `docker login ghcr.io` de escrita, rode `docker pull ghcr.io/marcelo-c-nascimento/conectus:1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`, depois `docker tag` da mesma imagem como `:latest`, e `docker push ghcr.io/marcelo-c-nascimento/conectus:latest`. **3)** No Coolify, **Redeploy** do recurso. **4)** O Painel MarkCel volta em `/markcel`. |
 | E2 (Conectus), se o contêiner não subiu | Faça o passo 2 da linha acima (imagem antiga) e, no contêiner antigo, `php artisan conectus:restaurar --confirmar=conectus`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | E3 (Encorpus), se o contêiner subiu     | **1)** No Terminal novo: `php artisan clinicas:executar "migrate:rollback --force"`. Desfaz o lote da subida em cada clínica (as 11 migrations). Ensaiado na cópia da clínica: volta ao esquema da v0.47.0 sem perder dado antigo. O central fica como está: as 3 migrations dele só acrescentam colunas, que o código antigo ignora. **2)** Imagem antiga: o mesmo processo, com `ghcr.io/marcelo-c-nascimento/encorpus:aeee18b045eac3c70055c35463f38ea983106b18`. **3)** **Redeploy**. O `/plataforma` volta.                                                                                                                                                                                         |
 | E3 (Encorpus), clínica "em manutenção"  | A migração dela falhou. Com a imagem nova, leia o log. Com a imagem antiga (passo 2 acima), `php artisan clinicas:restaurar spaziosalute --confirmar=spaziosalute`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
