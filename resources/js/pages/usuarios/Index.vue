@@ -37,7 +37,9 @@ const lista = useListaDaTela(() => props.lista);
     >
         <template #acoes>
             <Button as-child
-                ><Link href="/usuarios/novo"><Plus /> Novo usuário</Link></Button
+                ><Link href="/usuarios/novo"
+                    ><Plus /> Novo usuário</Link
+                ></Button
             >
         </template>
     </CabecalhoDaPagina>
@@ -78,7 +80,9 @@ const lista = useListaDaTela(() => props.lista);
                     </td>
                     <td>{{ u.papel }}</td>
                     <td>{{ u.doisFatores ? 'Ativa' : 'Ainda não ativou' }}</td>
-                    <td class="tabular-nums">{{ dataEHora(u.ultimoAcesso) }}</td>
+                    <td class="tabular-nums">
+                        {{ dataEHora(u.ultimoAcesso) }}
+                    </td>
                     <td>
                         <Badge :variant="u.ativo ? 'success' : 'secondary'">{{
                             u.ativo ? 'Ativo' : 'Desativado'

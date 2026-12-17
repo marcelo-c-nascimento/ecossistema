@@ -25,7 +25,15 @@ services:
     # Precisa de QUEUE_CONNECTION=database no .env.
     fila:
         image: 'sail-8.5/app'
-        command: ['php', '/var/www/html/artisan', 'queue:work', '--tries=1', '--timeout=900', '--sleep=1']
+        command:
+            [
+                'php',
+                '/var/www/html/artisan',
+                'queue:work',
+                '--tries=1',
+                '--timeout=900',
+                '--sleep=1',
+            ]
         restart: unless-stopped
         extra_hosts:
             - 'host.docker.internal:host-gateway'
@@ -54,7 +62,16 @@ services:
         networks:
             - sail
         healthcheck:
-            test: ['CMD', 'pg_isready', '-q', '-d', '${DB_DATABASE}', '-U', '${DB_USERNAME}']
+            test:
+                [
+                    'CMD',
+                    'pg_isready',
+                    '-q',
+                    '-d',
+                    '${DB_DATABASE}',
+                    '-U',
+                    '${DB_USERNAME}',
+                ]
             retries: 3
             timeout: 5s
     mailpit:

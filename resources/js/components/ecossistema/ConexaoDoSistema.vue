@@ -159,7 +159,7 @@ function testar(): void {
                 >
             </p>
             <dl
-                class="mt-2 grid gap-x-4 gap-y-1 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] sm:grid-cols-[auto_minmax(0,1fr)]"
+                class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]"
             >
                 <dt class="text-muted-foreground">Versão</dt>
                 <dd>{{ sistema.estado.versao ?? '—' }}</dd>

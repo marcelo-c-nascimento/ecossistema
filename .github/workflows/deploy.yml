@@ -1,0 +1,97 @@
+name: deploy
+
+# Só a tag de versão (vX.Y.Z) testa e publica o commit dela com o número novo;
+# o push no main só guarda o código, sem rodar nada.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-producao-ecossistema
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/marcelo-c-nascimento/ecossistema
+
+jobs:
+  # Os mesmos testes dos pull requests (tests.yml), com PostgreSQL.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No Ecossistema, o número vem do arquivo VERSAO do repositório (a imagem o leva como está):
+      # a tag tem de ser o mesmo número, senão a publicação para aqui, antes de construir a imagem.
+      # Junto vão o hash curto do commit e a data da publicação (UTC), para conferir no terminal.
+      - name: Version from VERSAO and tag
+        id: versao
+        run: |
+          numero="$(tr -d '[:space:]' < VERSAO)"
+          tag="${GITHUB_REF_NAME}"
+          if [[ "v${numero}" != "${tag}" ]]; then
+            echo "::error::O arquivo VERSAO diz ${numero}, e a tag é ${tag}."
+            exit 1
+          fi
+          {
+            echo "numero=${numero}"
+            echo "commit=${GITHUB_SHA::7}"
+            echo "publicada_em=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Versão ${numero} (${GITHUB_SHA::7})"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          build-args: |
+            ECOSSISTEMA_VERSAO=${{ steps.versao.outputs.numero }}
+            ECOSSISTEMA_COMMIT=${{ steps.versao.outputs.commit }}
+            ECOSSISTEMA_PUBLICADA_EM=${{ steps.versao.outputs.publicada_em }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      # O recurso Docker Compose do projeto Ecossistema no Coolify: ele baixa a imagem nova
+      # (pull_policy: always) e sobe de novo a aplicação, a fila e o agendador.
+      - name: Trigger Coolify deploy
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST "$COOLIFY_WEBHOOK_URL" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN"

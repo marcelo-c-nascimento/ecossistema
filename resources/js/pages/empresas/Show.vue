@@ -329,10 +329,7 @@ function hospedeiro(c: Principal) {
                 maxlength="255"
             />
         </Campo>
-        <Button
-            type="submit"
-            class="sm:mt-5"
-            :disabled="suspensao.processing"
+        <Button type="submit" class="sm:mt-5" :disabled="suspensao.processing"
             >Suspender</Button
         >
         <p class="text-xs text-muted-foreground sm:col-span-2">

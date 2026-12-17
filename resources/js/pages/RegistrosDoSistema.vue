@@ -42,7 +42,9 @@ const props = defineProps<{
 
 const lista = useListaDaTela(() => props.lista);
 
-function filtrar(mudanca: Partial<{ empresa: string; chamadas: boolean }>): void {
+function filtrar(
+    mudanca: Partial<{ empresa: string; chamadas: boolean }>,
+): void {
     const filtros = { ...props.filtros, ...mudanca };
     router.get(
         `/registros/sistemas/${props.sistema.id}`,

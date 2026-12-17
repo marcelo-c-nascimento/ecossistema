@@ -267,8 +267,11 @@ const rotuloDoCoolify: Record<string, string> = {
                     class="rounded-md border border-aviso/30 bg-aviso-suave p-3 text-sm"
                 >
                     Há domínio novo aguardando o deploy desde
-                    {{ dataEHora(painel.dominios.coolify.deploy_pendente_desde) }}.
-                    Use <strong>Aplicar no Coolify</strong> em
+                    {{
+                        dataEHora(
+                            painel.dominios.coolify.deploy_pendente_desde,
+                        )
+                    }}. Use <strong>Aplicar no Coolify</strong> em
                     <Link
                         :href="`/sistemas/${sistemaId}`"
                         class="underline hover:text-primary"
@@ -463,7 +466,9 @@ const rotuloDoCoolify: Record<string, string> = {
                             tamanho(painel.dominios.clinica.espaco_dos_arquivos)
                         }}
                         em arquivos (medido em
-                        {{ dataEHora(painel.dominios.clinica.espaco_medido_em) }})
+                        {{
+                            dataEHora(painel.dominios.clinica.espaco_medido_em)
+                        }})
                     </dd>
                     <dd v-else>Ainda não medido</dd>
                 </div>
@@ -473,7 +478,9 @@ const rotuloDoCoolify: Record<string, string> = {
                         v-if="painel.dominios.clinica.ultimo_backup_em"
                         class="break-words"
                     >
-                        {{ dataEHora(painel.dominios.clinica.ultimo_backup_em) }}
+                        {{
+                            dataEHora(painel.dominios.clinica.ultimo_backup_em)
+                        }}
                         ·
                         <span
                             :class="
@@ -515,7 +522,9 @@ const rotuloDoCoolify: Record<string, string> = {
                             <span
                                 v-if="painel.grupo.noSistema.nome"
                                 class="block text-xs text-muted-foreground"
-                                >{{ painel.grupo.noSistema.usuarios }}
+                                >{{
+                                    painel.grupo.noSistema.usuarios
+                                }}
                                 usuário(s) no índice do grupo{{
                                     painel.grupo.noSistema.outras.length
                                         ? ` · com ${painel.grupo.noSistema.outras.join(', ')}`
@@ -566,9 +575,7 @@ const rotuloDoCoolify: Record<string, string> = {
                 class="min-w-0 space-y-2"
                 :data-test="`conexao-${c.nome}`"
             >
-                <p class="text-sm font-medium">
-                    Conexão com {{ c.nome }}
-                </p>
+                <p class="text-sm font-medium">Conexão com {{ c.nome }}</p>
                 <InputError :message="erros.conexao" />
                 <div v-if="podeEditar" class="flex flex-wrap gap-2">
                     <Button

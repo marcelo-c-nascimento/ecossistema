@@ -1,0 +1,96 @@
+# Git / CI / editor
+.git
+.github
+.gitattributes
+.editorconfig
+.idea
+.vscode
+.fleet
+.nova
+.zed
+.DS_Store
+
+# Ferramentas de IA (não fazem parte da aplicação)
+.agents
+.ai
+.amp
+.claude
+.codex
+.cursor
+.factory
+.grok
+.junie
+.kiro
+.pi
+.mcp.json
+AGENTS.md
+CLAUDE.md
+boost.json
+opencode.json
+opencode.jsonc
+
+# Segredos e ambiente local
+.env
+.env.*
+auth.json
+
+# Docker / Sail
+Dockerfile
+docker-compose.producao.yml
+.dockerignore
+compose.yaml
+docker-compose*.yml
+
+# Dependências (reinstaladas dentro da imagem)
+vendor
+node_modules
+
+# Artefatos gerados (recriados no build)
+public/build
+public/hot
+public/storage
+public/fonts-manifest.dev.json
+bootstrap/ssr
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+resources/js/actions
+resources/js/routes
+resources/js/wayfinder
+
+# Storage: mantém só a estrutura de pastas (.gitignore de cada uma)
+storage/*.key
+storage/pail
+storage/inertia-devtools
+storage/logs/*
+!storage/logs/.gitignore
+storage/framework/cache/data/*
+!storage/framework/cache/data/.gitignore
+storage/framework/sessions/*
+!storage/framework/sessions/.gitignore
+storage/framework/testing/*
+!storage/framework/testing/.gitignore
+storage/framework/views/*
+!storage/framework/views/.gitignore
+storage/app/private/*
+!storage/app/private/.gitignore
+storage/app/public/*
+!storage/app/public/.gitignore
+
+# Testes e caches de ferramentas
+tests
+playwright.config.ts
+.env.e2e
+.tunel
+test-results
+playwright-report
+.phpunit.cache
+.phpunit.result.cache
+phpunit.xml
+phpstan.neon
+npm-debug.log
+yarn-error.log
+database/*.sqlite
+
+# Documentação, scripts locais e referências não entram na imagem
+docs
+scripts

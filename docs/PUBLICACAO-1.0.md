@@ -9,7 +9,7 @@ Regras durante todo o roteiro:
 - Onde este roteiro diz **"não sei o caminho exato"**, é porque ele não está documentado nos repositórios. Siga pela tela; não há caminho inventado aqui.
 - Cada passo tem: **Fazer**, **Onde**, **Conferir** e **Se der errado**.
 
-Referências que este roteiro usa: `conectus/docs/PRODUCAO.md` (Coolify, GitHub, Cloudflare), `encorpus/docs/operacao/multiclinica.md` (backup e restauração por clínica) e `encorpus/docs/operacao/virada-da-spazio.md` (terminais do Coolify e o "preparo da conexão").
+Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema no servidor e o backup dele), `conectus/docs/PRODUCAO.md` (Coolify, GitHub, Cloudflare), `encorpus/docs/operacao/multiclinica.md` (backup e restauração por clínica) e `encorpus/docs/operacao/virada-da-spazio.md` (terminais do Coolify e o "preparo da conexão").
 
 ---
 
@@ -18,8 +18,8 @@ Referências que este roteiro usa: `conectus/docs/PRODUCAO.md` (Coolify, GitHub,
 | Sistema     | No ar hoje | Vai para | Commits desde a tag | Migrations novas                                                        |
 | ----------- | ---------- | -------- | ------------------- | ----------------------------------------------------------------------- |
 | Encorpus    | v0.47.0    | v1.0.0   | 88                  | 11 em cada clínica + 3 no central                                       |
-| Conectus    | v0.4.0     | v1.0.0   | 96                  | 23                                                                      |
-| Ecossistema | (nenhuma)  | v1.0.0   | 27 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
+| Conectus    | v0.4.0     | v1.0.0   | 97                  | 24                                                                      |
+| Ecossistema | (nenhuma)  | v1.0.0   | 29 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
 
 **Migrations que mexem em dado que já existe (nenhuma apaga dado da clínica):**
 
@@ -30,7 +30,8 @@ Referências que este roteiro usa: `conectus/docs/PRODUCAO.md` (Coolify, GitHub,
     - `chave_generica_do_contrato_de_plano_de_aulas`: renomeia a chave do modelo `contrato-pilates` para `contrato-plano-de-aulas`.
     - Duas migrations antigas (de 04/11) foram editadas; em produção elas já rodaram, então não rodam de novo.
 - **Conectus:**
-    - `perguntas_frequentes_a_partir_do_conhecimento`: as antigas "Perguntas e respostas" viram perguntas frequentes **ativas**. O texto livre "Informações da empresa" (`ia.informacoes`) vira um item **inativo**, "Informações da empresa (a revisar)". As chaves antigas ficam guardadas, mas a secretária deixa de ler esse texto (veja o passo F8).
+    - `perguntas_frequentes_a_partir_do_conhecimento`: o texto livre "Informações da empresa" (`ia.informacoes`) vira o **primeiro** item das perguntas frequentes, **ativo**, "Informações da empresa", marcado para revisar quando a clínica quiser. As antigas "Perguntas e respostas" viram perguntas frequentes **ativas** (as sem resposta, inativas). As chaves antigas ficam guardadas.
+    - `perguntas_frequentes_migradas_aprovadas`: os itens ativos que vieram daí nascem aprovados pela análise. Sem isso, a análise automática (a cada dez minutos) poderia tirar da secretária, como "a revisar", o que ela já sabia. **A secretária continua sabendo o mesmo que antes** (veja o passo F8).
     - `variacoes_do_aniversario`, `brinde_unico_do_aniversario` e `configuracoes_e_beneficios_do_aniversario`: os textos, as fotos, o modo e os códigos do aniversário passam ao modelo novo, com as configurações e os benefícios concedidos. Os códigos já entregues, e a baixa deles, viram benefícios. As colunas e chaves antigas saem depois de copiadas.
     - Nas campanhas, o desconto inteiro vira o percentual do desconto oferecido. Ele fica desligado, como antes, quando o desconto só existia no texto.
     - `modulos_da_empresa`: com o perfil "clinica", desliga Cupons, Catálogo, Vendas do ERP, Clientes VIP, Metas e Perguntas de fechamento. É exatamente o que esse perfil já escondia na v0.4.0, em que a clínica só mandava a felicitação de aniversário.
@@ -50,13 +51,43 @@ Referências que este roteiro usa: `conectus/docs/PRODUCAO.md` (Coolify, GitHub,
 4. Adoção pelo Ecossistema: o Encorpus, o Conectus, o Suporte e os Enfeites foram adotados sem gerar credencial nova. **O banco da clínica ficou idêntico**; no central mudaram só a marca, o código e os serviços.
 5. Volta pelas migrations (`migrate:rollback`): no Encorpus e no Conectus, ela volta ao esquema da tag sem perder dado antigo.
 
+**Segundo ensaio, também em 17/12/2026 (local, bancos descartáveis, dados fictícios):**
+
+6. **O par que fica no ar entre o E2 e o E3: Encorpus v0.47.0 com o Conectus novo.** A demonstração da tag do Encorpus, ligada ao Conectus atual pelo caminho antigo (token e segredo dos avisos):
+    - a clínica abre (`/login` 200);
+    - o Conectus embutido carrega: o Encorpus antigo pede a entrada, o Conectus novo aceita (as permissões da tag são todas conhecidas), e as 19 telas que a tag abre carregam, algumas por redirecionamento para o endereço novo;
+    - a sincronização mandou 153 contatos e 5 usuários, sem erro;
+    - o envio: a confirmação do atendimento saiu pela fila do WhatsApp da tag, o Conectus enviou, e o aviso voltou ("Conectus: enviada.");
+    - o recebimento: a resposta "1" da paciente fictícia passou pelo roteiro, o Conectus perguntou ao Encorpus antigo, e o atendimento ficou **confirmado**. A secretária (com uma IA falsa) listou os horários pela API antiga e respondeu o endereço a quem não tem cadastro.
+
+    Nada quebrou, e nada foi corrigido por causa dele. O WhatsApp foi o simulador do Conectus, sem mensagem real.
+
+7. **O Ecossistema em produção, na máquina local:** a imagem construída pelo `Dockerfile` e o `docker-compose.producao.yml` de pé, com os quatro serviços saudáveis:
+    - `/up` e `/login` responderam 200;
+    - as 16 migrations e a carga inicial (Encorpus, Conectus, Suporte e Enfeites) entraram;
+    - a fila processou um job;
+    - o agendador tem o backup às 4h;
+    - um backup real (restic e pg_dump da imagem) foi restaurado num banco à parte e bateu com o banco em uso;
+    - o primeiro usuário nasceu pelo terminal.
+
 ---
 
 ## A) Conferências antes de começar
 
 ### A1. Decisões tomadas
 
-**Fazer:** confira que as decisões da lista "Antes de começar" (no fim da resposta que acompanhou este arquivo) estão resolvidas. A D1 é obrigatória: sem o empacotamento do Ecossistema, a etapa C não existe.
+| Decisão                                   | Como ficou                                                                                                                                                           |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1. Como publicar o Ecossistema           | Pronto, no modelo do Conectus: veja a etapa C e `ecossistema/docs/PRODUCAO.md`.                                                                                      |
+| D2. Backup do Ecossistema                 | Pronto: `ecossistema:backup` e `ecossistema:restaurar`, às 4h, num bucket só dele (B7, C7 e H8).                                                                     |
+| D3. Os números das tags                   | v1.0.0 nos três. O `VERSAO` do Ecossistema já está em 1.0.0, e a publicação dele para se a tag for outro número.                                                     |
+| D4. Suporte e Enfeites na Spazio          | **Ficam ligados**, como a adoção lê. Os Enfeites só aparecem depois que as imagens forem enviadas (G).                                                               |
+| D5. A janela e o aviso à clínica          | Seu: A5 e seção J.                                                                                                                                                   |
+| D6. E-mail do Ecossistema                 | **Sobe sem e-mail** (`MAIL_MAILER=log`). Os usuários nascem pelo terminal (C6) e em **Usuários**; a senha esquecida é refeita com `ecossistema:redefinir-acesso`.    |
+| D7. "Informações da empresa"              | Resolvida no código: o texto nasce ativo e aprovado; a secretária sabe o mesmo que antes (F8).                                                                       |
+| D8. O par Conectus novo e Encorpus antigo | Ensaiado (item 6 do ensaio): a clínica abre, o Conectus embutido carrega, o envio e o recebimento funcionam. A janela entre o E2 e o E3 continua curta, por cautela. |
+
+**Fazer:** nada, além de conferir que concorda com a tabela.
 
 ### A2. Os ramos
 
@@ -76,7 +107,7 @@ git -C ~/Projetos/conectus merge-base --is-ancestor origin/main v1 && echo "cone
 
 - Encorpus e Conectus no `v1`, o Ecossistema no `main`, sem arquivo alterado.
 - As duas linhas "main é ancestral do v1" aparecem.
-- O Conectus tem o commit `e31e940` (o compose com as variáveis do Ecossistema), e o Ecossistema tem o `997f9e0` (a fila).
+- O Conectus tem os commits `e31e940` (o compose com as variáveis do Ecossistema) e `89301be` (as perguntas frequentes nascem ativas e aprovadas), e o Ecossistema tem o `997f9e0` (a fila) e o commit do empacotamento e do backup, o mesmo que trouxe esta versão do roteiro.
 
 **Se der errado:** não comece. Se o main não for ancestral do v1, a fusão do passo E não será um fast-forward. Me chame.
 
@@ -92,7 +123,9 @@ cd ~/Projetos/conectus && env DB_HOST=127.0.0.1 DB_PORT=5462 php artisan test --
 cd ~/Projetos/ecossistema && env DB_HOST=127.0.0.1 DB_PORT=5492 php artisan test --compact
 ```
 
-**Conferir:** a última linha de cada uma tem `"result":"passed"` e `"failed"` ausente ou zero. Em 17/12/2026: Conectus 891/891 e Ecossistema 148/148.
+**Conferir:** a última linha de cada uma tem `"result":"passed"` e `"failed"` ausente ou zero. Em 17/12/2026: Encorpus 2382 aprovados e 81 pulados, Conectus 892/892 e Ecossistema 159/159.
+
+A publicação roda também `npm run check` (o formato, `vp check`) e `npm run types:check`. Confira nos três com `npx vp check` e `npm run types:check`: em 17/12/2026, os três passaram, depois de formatar 6 arquivos do Conectus e 10 do Ecossistema que fariam o CI da tag parar.
 
 **Se der errado:** não publique. A publicação roda as mesmas suítes no GitHub Actions e para nelas.
 
@@ -119,7 +152,7 @@ Ao subir, o painel `https://app.encorpus.com.br/plataforma` e o Painel MarkCel (
 
 ### A5. Avisar a clínica
 
-**Fazer:** combine uma janela de pouco uso. Não pode ser perto das 3h, do backup do Encorpus, nem das 3h30, do Conectus. Mande o aviso da seção J.
+**Fazer:** combine uma janela de pouco uso. Não pode ser perto das 3h, do backup do Encorpus, das 3h30, do Conectus, nem das 4h, do Ecossistema. Mande o aviso da seção J.
 
 **Conferir:** a clínica confirmou a janela e sabe que, durante a troca, o sistema e o WhatsApp podem ficar fora do ar.
 
@@ -241,6 +274,23 @@ ls -lh /var/www/html/storage/app/antes-da-1.0-conectus.dump
 
 **Se der errado:** o backup não serve. Não siga.
 
+### B7. Ecossistema: o bucket e a chave do backup
+
+O Ecossistema ainda não existe no servidor, então não há o que copiar dele agora. Prepare aqui o lugar do backup, para ele já nascer com backup na etapa C.
+
+**Onde:** no Backblaze, como no passo 2 de `ecossistema/docs/PRODUCAO.md`.
+
+**Fazer:**
+
+1. Crie o bucket privado `markcel-ecossistema` (só dele: não use o do Conectus nem o do Encorpus) com a regra "Keep only the last version of the file".
+2. Crie a chave `ecossistema-restic`, só para esse bucket, com leitura e escrita.
+3. Gere a senha do repositório: `openssl rand -base64 33`.
+4. Guarde no gerenciador de senhas o endpoint, o keyID, a applicationKey e a senha. Eles vão no C4.
+
+**Conferir:** os quatro valores estão no gerenciador; nada no chat nem no repositório.
+
+**Se der errado:** não bloqueia o resto da janela, mas sem ele o Ecossistema sobe sem backup. Faça antes do C4.
+
 ### Como restaurar (se precisar, em qualquer ponto)
 
 - **Clínica do Encorpus** (a clínica fica "em manutenção" durante a restauração):
@@ -266,20 +316,41 @@ ls -lh /var/www/html/storage/app/antes-da-1.0-conectus.dump
 
     O comando existe na v0.4.0 e na v1.0.0. Pela cópia do B3, use `pg_restore --clean --if-exists --single-transaction` com as mesmas variáveis do B3.
 
+- **Ecossistema** (depois da etapa C), com a fila e o agendador parados no Coolify:
+
+    ```
+    php artisan down
+    php artisan ecossistema:restaurar --confirmar=ecossistema
+    php artisan up
+    ```
+
+    Com `--snapshot=<id>`, um snapshot específico (`restic snapshots --host ecossistema`). Os arquivos voltam em `storage/app/restauracoes/{data}`, sem tocar na pasta em uso.
+
 - **Variáveis:** cole de volta o bloco salvo no B4, em **Developer view**, e salve.
 
 ---
 
 ## C) O Ecossistema no servidor
 
-> **Pré-requisito (decisão D1):** o Ecossistema ainda não tem `Dockerfile`, `docker-compose.producao.yml`, `.github/workflows/deploy.yml`, `.env.production.example`, repositório no GitHub nem rotina de backup. Os passos abaixo seguem o modelo do Conectus, que é o documentado e já funciona. Só podem ser executados depois que esses arquivos existirem.
+O empacotamento está no repositório, no modelo do Conectus, e foi provado na máquina local (item 7 do ensaio):
+
+| Arquivo                                                                    | O que é                                                                                                       |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ecossistema/Dockerfile` e `ecossistema/.dockerignore`                     | A imagem: `serversideup/php:8.5-fpm-nginx`, porta 8080, com pg_dump 18 e restic 0.18. Leva o arquivo `VERSAO` |
+| `ecossistema/docker-compose.producao.yml`                                  | Os serviços: `ecossistema` (a aplicação, a única que roda as migrations), `fila`, `agendador` e `pgsql`       |
+| `ecossistema/.github/workflows/deploy.yml`                                 | Só a tag `v*` publica: confere a tag contra o `VERSAO`, roda os testes, envia a imagem e chama o Coolify      |
+| `ecossistema/.github/workflows/tests.yml`                                  | Os testes, com PostgreSQL, chamados pelo deploy.yml                                                           |
+| `ecossistema/.env.production.example`                                      | As variáveis do Coolify, sem nenhum valor secreto                                                             |
+| `ecossistema/docs/PRODUCAO.md`                                             | O passo a passo completo; os passos abaixo são o resumo dele                                                  |
+| `ecossistema/app/Console/Commands/FazerBackup.php` e `RestaurarBackup.php` | `ecossistema:backup` e `ecossistema:restaurar`, com `app/Support/Backup/BackupDoEcossistema.php`              |
+| `ecossistema/tests/Feature/ComposeDeProducaoTest.php` e `BackupTest.php`   | Os testes: o mesmo ambiente nos três papéis, a fila acima do tempo dos jobs, o backup e a restauração         |
 
 Do que o Ecossistema precisa em produção:
 
 - **A aplicação**, com o domínio `ecossistema.markcel.com.br`.
-- **A fila**: `php artisan queue:work --tries=1 --timeout=900 --sleep=1`, o mesmo do `compose.yaml` local. Sem fila, a ativação, a conversão e a exclusão não rodam. `QUEUE_CONNECTION=database`, nunca `sync`.
-- **Um PostgreSQL só dele.**
-- **Sem agendador:** `routes/console.php` não tem tarefa.
+- **A fila**: `queue:work --tries=1 --timeout=900 --sleep=1 --max-time=3600`, com `QUEUE_CONNECTION=database` e `DB_QUEUE_RETRY_AFTER=960`, já fixos no compose. Sem fila, a ativação, a conversão e a exclusão não rodam.
+- **O agendador** (`schedule:work`): o backup das 4h.
+- **Um PostgreSQL só dele**, na rede interna, sem domínio.
 
 ### C1. Cloudflare: o domínio
 
@@ -303,34 +374,34 @@ git remote add origin git@github.com:marcelo-c-nascimento/ecossistema.git
 git push -u origin main
 ```
 
-Em seguida, como nos passos 4.1 e 4.2 do PRODUCAO.md do Conectus:
+Em seguida, como no passo 4 de `ecossistema/docs/PRODUCAO.md`:
 
-- **Settings › Deploy keys › Add deploy key**: a chave pública do Coolify.
+- **Settings › Deploy keys › Add deploy key**: a chave pública do Coolify (C3, item 1), sem permissão de escrita.
 - **Settings › Secrets and variables › Actions › New repository secret**: `COOLIFY_WEBHOOK_URL` e `COOLIFY_TOKEN`, do C3.
 
-**Conferir:** o `main` aparece no GitHub, e os dois segredos estão listados (só os nomes).
+**Conferir:** o `main` aparece no GitHub, e os dois segredos estão listados (só os nomes). O push do `main` não publica nada: o workflow só roda com tag.
 
 **Se der errado:** nada foi publicado. Repita.
 
-### C3. Coolify: projeto, recurso, domínio e fila
+### C3. Coolify: projeto, recurso e domínio
 
-**Onde:** `https://painel.markcel.com.br`. Os passos seguem o 3.1 a 3.8 do PRODUCAO.md do Conectus.
+**Onde:** `https://painel.markcel.com.br`. Os passos seguem o 3.1 a 3.8 do PRODUCAO.md do Conectus, com os valores do passo 3 de `ecossistema/docs/PRODUCAO.md`.
 
 **Fazer:**
 
-1. **Keys & Tokens › Private Keys › + Add**: `github-ecossistema`.
+1. **Keys & Tokens › Private Keys › + Add**: `github-ecossistema`. A chave pública vai para o C2.
 2. **Projects › + Add**: `Ecossistema`. Abra o ambiente `production`.
 3. **+ New › Private Repository (with Deploy Key)**:
     - Repository URL: `git@github.com:marcelo-c-nascimento/ecossistema.git`.
     - Branch: `main`.
     - Build Pack: **Docker Compose**.
     - Docker Compose Location: `/docker-compose.producao.yml`.
-4. Aba **General**, Domains do serviço da aplicação: `https://ecossistema.markcel.com.br:8080`, se a imagem seguir a do Conectus, na porta 8080. A fila e o banco ficam sem domínio. **Save**.
+4. Aba **General**, Domains for **ecossistema**: `https://ecossistema.markcel.com.br:8080`. A fila, o agendador e o pgsql ficam sem domínio. **Save**.
 5. **Advanced**: desligue **Auto Deploy**.
 6. **Keys & Tokens › API Tokens**: `github-ecossistema`, com permissão **deploy**. Copie o token.
 7. Aba **Webhooks**: copie o **Deploy Webhook** para o C2.
 
-**Conferir:** o Coolify lista os serviços do compose: aplicação, fila e banco.
+**Conferir:** o Coolify lista os quatro serviços do compose: ecossistema, fila, agendador e pgsql.
 
 **Se der errado:** se o Coolify não ler o compose, confira a Deploy key (C2).
 
@@ -338,14 +409,16 @@ Em seguida, como nos passos 4.1 e 4.2 do PRODUCAO.md do Conectus:
 
 **Onde:** recurso Ecossistema › **Environment Variables** › **Developer view**.
 
-**Fazer:** cole os nomes abaixo com os valores, gerados no seu terminal e guardados no gerenciador:
+**Fazer:** cole os nomes do `ecossistema/.env.production.example`, com os valores gerados no seu terminal e guardados no gerenciador:
 
 - `APP_KEY`: `echo "base64:$(openssl rand -base64 32)"`.
-- `APP_URL`: `https://ecossistema.markcel.com.br`.
-- `DB_PASSWORD`: `openssl rand -hex 24`. O host, a porta, o banco e o usuário ficam fixos no compose, como no Conectus.
-- `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` e `MAIL_FROM_ADDRESS`: só se o Ecossistema for mandar convites de usuários (decisão D6). Sem isso, `MAIL_MAILER=log`.
-- Opcionais, todos com padrão no código: `ECOSSISTEMA_TIMEOUT`, `ECOSSISTEMA_ESPERA_DA_CRIACAO`, `ECOSSISTEMA_INTERVALO_DA_ESPERA`, `ECOSSISTEMA_ESPERA_DA_TAREFA`, `ECOSSISTEMA_CODIGO_DO_CONECTUS` (padrão `conectus`) e `DB_QUEUE_RETRY_AFTER` (padrão 960, acima dos 900 s dos jobs).
-- **Nunca em produção:** `ECOSSISTEMA_REDIRECIONAR_NOMES`. Ele só serve para a demo, porque troca os `*.localhost`. Deixe ausente.
+- `APP_URL`: `https://ecossistema.markcel.com.br`. `LOG_LEVEL`: `warning`.
+- `DB_DATABASE` e `DB_USERNAME`: `ecossistema`. `DB_PASSWORD`: `openssl rand -hex 24`. O host e a porta ficam fixos no compose.
+- `RESTIC_REPOSITORY` (`s3:https://<endpoint>/markcel-ecossistema`), `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY`: os do B7.
+- `ECOSSISTEMA_BACKUP_AS=04:00` e `ECOSSISTEMA_FUSO_DO_BACKUP=America/Sao_Paulo`.
+- `MAIL_MAILER=log` (decisão D6: sem e-mail). Deixe vazios os outros `MAIL_*`.
+- **Nunca em produção:** `ECOSSISTEMA_REDIRECIONAR_NOMES`. Ela só serve para a demo, e o compose não a repassa.
+- Os tempos dos pedidos aos sistemas (`ECOSSISTEMA_TIMEOUT` e os outros de `config/services.php`) usam o padrão do código: o compose não os repassa, e não é preciso.
 
 Deixe desmarcado **Available at Buildtime** e clique em **Save All Environment Variables**.
 
@@ -355,10 +428,11 @@ Deixe desmarcado **Available at Buildtime** e clique em **Save All Environment V
 
 ### C5. A primeira publicação do Ecossistema
 
-**Fazer:** com o arquivo `VERSAO` em `1.0.0` (decisão D3) e tudo enviado:
+**Fazer:** o arquivo `VERSAO` já está em `1.0.0` (decisão D3). Com tudo enviado:
 
 ```
 cd ~/Projetos/ecossistema
+cat VERSAO
 git tag -a v1.0.0 -m "Ecossistema v1.0.0"
 git push --follow-tags
 ```
@@ -369,16 +443,17 @@ git push --follow-tags
 
 - `https://ecossistema.markcel.com.br/up` responde 200.
 - `https://ecossistema.markcel.com.br/login` mostra a tela de entrada.
-- No **Logs** do serviço da fila, o worker está rodando.
+- No **Logs** da fila e do agendador, os dois estão rodando, sem erro repetido.
 
 **Se der errado:**
 
+- Se a tag não for o número do `VERSAO`, a publicação para no primeiro passo, antes da imagem. Corrija a tag ou o arquivo.
 - Se falhar nos testes ou na imagem, o Coolify não é chamado. Corrija e rode de novo só a etapa que falhou: `gh run rerun <id> --failed`.
 - Se o contêiner não subir, veja o **Logs**. O Encorpus e o Conectus não dependem do Ecossistema para funcionar.
 
 ### C6. O primeiro usuário, com senha oculta e verificação em duas etapas
 
-**Onde:** recurso Ecossistema › **Terminal**, contêiner da aplicação.
+**Onde:** recurso Ecossistema › **Terminal**, contêiner **ecossistema**.
 
 **Fazer:**
 
@@ -386,15 +461,46 @@ git push --follow-tags
 php artisan ecossistema:usuario seu-email@markcel.com.br --nome="Seu Nome"
 ```
 
-O comando pede a senha duas vezes, sem mostrar na tela, e nunca por argumento. O papel padrão é `administrador`. Depois, entre em `https://ecossistema.markcel.com.br/login`. A verificação em duas etapas é configurada no primeiro acesso. Guarde os códigos de recuperação no gerenciador.
+O comando pede a senha duas vezes, sem mostrar na tela, e nunca por argumento. Senha fraca é recusada. O papel padrão é `administrador`. Depois, entre em `https://ecossistema.markcel.com.br/login`. A verificação em duas etapas é configurada no primeiro acesso. Guarde os códigos de recuperação no gerenciador.
 
 **Conferir:**
 
-- Você entra e vê o **Início**.
+- Você entra e vê o **Início**, com "Versão 1.0.0".
 - Em **Minha conta**, a verificação em duas etapas aparece ligada.
 - Em **Sistemas**, estão Encorpus, Conectus, Suporte e Enfeites, vindos da carga inicial.
 
 **Se der errado:** se perder o acesso, rode no mesmo Terminal `php artisan ecossistema:redefinir-acesso seu-email@markcel.com.br`. Os outros usuários nascem em **Usuários › Novo usuário**.
+
+### C7. O backup do Ecossistema: o repositório, o primeiro backup e o teste de restauração
+
+**Onde:** o mesmo Terminal, contêiner **ecossistema**.
+
+**Fazer:**
+
+```
+restic init
+php artisan ecossistema:backup
+restic snapshots --host ecossistema
+php artisan ecossistema:restaurar --no-banco=ecossistema_teste_de_restauracao --sem-arquivos
+```
+
+Depois, compare e apague o banco de teste:
+
+```
+PGPASSWORD="$DB_PASSWORD" psql --host pgsql --username "$DB_USERNAME" --dbname ecossistema_teste_de_restauracao -Atc "select count(*) from sistemas"
+PGPASSWORD="$DB_PASSWORD" psql --host pgsql --username "$DB_USERNAME" --dbname "$DB_DATABASE" -Atc "select count(*) from sistemas"
+PGPASSWORD="$DB_PASSWORD" psql --host pgsql --username "$DB_USERNAME" --dbname postgres -c "drop database ecossistema_teste_de_restauracao"
+```
+
+**Conferir:**
+
+- O backup termina com "Banco: ok.", "Arquivos: ok." e "Retenção: ok.", e há dois snapshots de agora (banco e arquivos).
+- A restauração diz "Banco ecossistema_teste_de_restauracao restaurado do snapshot latest.", e as duas contagens batem (4 sistemas).
+
+**Se der errado:**
+
+- `restic init` com erro de acesso: confira as quatro variáveis do B7 no C4.
+- O backup ou a restauração com erro: o Ecossistema ainda não tem empresa nenhuma, então nada se perde. Corrija antes do F3, para a adoção já ficar no backup.
 
 ---
 
@@ -407,7 +513,7 @@ Gere cada um no seu terminal (`openssl rand -hex 32`), guarde no gerenciador e c
 | D1. `ECOSSISTEMA_SEGREDO` **do Encorpus**               | Coolify › aplicação do Encorpus › Environment Variables          | Ecossistema › Sistemas › Encorpus › Conexão com o sistema › **Segredo da API** |
 | D2. `ECOSSISTEMA_SEGREDO` **do Conectus** (outro valor) | Coolify › recurso Conectus › Environment Variables               | Ecossistema › Sistemas › Conectus › Conexão com o sistema › **Segredo da API** |
 | D3. `ECOSSISTEMA_ENDERECO` (não é segredo)              | Coolify › recurso Conectus: `https://ecossistema.markcel.com.br` | (não vai a outro lugar: são os links dos avisos de chamado)                    |
-| D4. Os do próprio Ecossistema                           | C4: `APP_KEY`, `DB_PASSWORD` e, se houver, `MAIL_PASSWORD`       | (nenhum)                                                                       |
+| D4. Os do próprio Ecossistema                           | C4: `APP_KEY`, `DB_PASSWORD` e os do backup (B7)                 | (nenhum: o Ecossistema sobe sem e-mail)                                        |
 
 **Não mexa em nenhum destes:**
 
@@ -418,7 +524,7 @@ Gere cada um no seu terminal (`openssl rand -hex 32`), guarde no gerenciador e c
 - `COOLIFY_API_TOKEN`, `COOLIFY_API_URL` e `COOLIFY_APP_UUID`, do Encorpus;
 - `PLATAFORMA_HOST` (`app.encorpus.com.br`) e `MULTICLINICA=true`.
 
-Variáveis novas que não precisam de valor: `CONECTUS_ENFEITES`, do Encorpus (padrão `true`, veja D4 das decisões), e `CONECTUS_ENFEITES_ARQUIVO`, do Conectus (o padrão serve). `ENCORPUS_PACOTE_DE_PARTIDA` saiu do código; se existir no Coolify, pode ficar, porque é ignorada.
+Variáveis novas que não precisam de valor: `CONECTUS_ENFEITES`, do Encorpus (padrão `true`: pela decisão D4, os Enfeites ficam ligados), e `CONECTUS_ENFEITES_ARQUIVO`, do Conectus (o padrão serve). `ENCORPUS_PACOTE_DE_PARTIDA` saiu do código; se existir no Coolify, pode ficar, porque é ignorada.
 
 **Conferir:** nos dois recursos, as variáveis aparecem pelo nome. O valor só confere na hora do F1 e do F2 ("Testar a conexão").
 
@@ -434,7 +540,7 @@ O motivo:
 
 1. **O Ecossistema primeiro.** Nada depende dele para funcionar, e ao subir os outros dois, o painel da Plataforma do Encorpus e o Painel MarkCel do Conectus deixam de existir. Sem o Ecossistema no ar, só sobra o terminal para administrar.
 2. **O Conectus antes do Encorpus.** O Conectus é o lado passivo: o Encorpus novo chama APIs novas do Conectus (consultas da secretária, Enfeites, Suporte), e o Conectus não depende de nada novo do Encorpus. Com o Encorpus subindo primeiro, essas telas dariam erro até o Conectus subir.
-3. **A janela entre os dois deve ser curta.** O par "Encorpus v0.47.0 com Conectus v1.0.0" **não foi ensaiado**. O ensaio cobriu as duas tags juntas e as duas versões novas juntas.
+3. **A janela entre os dois deve ser curta, por cautela.** O par "Encorpus v0.47.0 com Conectus v1.0.0", que fica no ar entre o E2 e o E3, **foi ensaiado** (item 6 do ensaio): a clínica abre, o Conectus embutido carrega, a sincronização, o envio e o recebimento funcionam. O ensaio usou o simulador do WhatsApp; o WAHA de verdade só se confere no H3.
 
 ### E1. Fundir o v1 no main (os dois)
 
@@ -617,21 +723,24 @@ O **Suporte** e os **Enfeites** aparecem ativados dentro do Encorpus, lidos da c
 
 **Onde:** na empresa, dentro do Encorpus.
 
-**Fazer:** confira que os dois estão como você decidiu (D4). A adoção mantém os dois ligados, como a clínica antiga tinha. Mudar aqui é mudança na clínica: faça só se tiver decidido.
+**Fazer:** confira que os dois ficaram ligados, como decidido (D4). A adoção os mantém ligados, como a clínica antiga tinha. Não mude aqui: desligar é mudança na clínica.
 
-**Conferir:** os dois aparecem "ativada" e ligados, ou como decidido.
+**Conferir:** os dois aparecem "ativada" e ligados.
 
 **Se der errado:** se desligar sem querer, religue.
 
-### F8. A secretária: o que a migração deixou para revisar
+### F8. A secretária: o que a migração trouxe
 
 **Onde:** no Encorpus da clínica, em **Conectus › Configurações**, aba **Secretária virtual** › **Perguntas frequentes**.
 
-**Fazer:** se existir o item inativo **"Informações da empresa (a revisar)"**, leia o texto. Ative-o, ou separe-o em perguntas. Até isso, a secretária não usa esse texto, que antes ela lia. Perguntas antigas sem resposta também vieram inativas.
+**Fazer:** só conferir. O texto antigo das informações virou o **primeiro** item, **"Informações da empresa"**, ativo e aprovado: a secretária continua lendo o mesmo que lia. Ele aparece no filtro **A revisar**, para a clínica separar em perguntas quando quiser; até lá, ele vale como está. As perguntas antigas com resposta vieram ativas; as sem resposta, inativas, como antes (a secretária não as usava).
 
-**Conferir:** os itens que a clínica quer estão ativos.
+**Conferir:**
 
-**Se der errado:** o texto original continua guardado. É só editar o item.
+- O item "Informações da empresa" está **Ativa**, com o texto de antes.
+- O filtro **Valendo agora** mostra esse item e as perguntas antigas com resposta.
+
+**Se der errado:** o texto original continua guardado (`ia.informacoes`). Se o item não estiver ativo, ative-o na tela.
 
 ---
 
@@ -709,7 +818,7 @@ psql --dbname encorpus_spaziosalute -Atc "select count(*) from agendamentos"
 - A secretária responde.
 - Em teste, ela só responde aos números da lista de teste; confira em Configurações › Secretária virtual.
 
-**Se der errado:** veja o F8 (o conhecimento que ficou inativo) e o **Logs** da fila do Conectus.
+**Se der errado:** veja o F8 (o item das informações tem de estar ativo) e o **Logs** da fila do Conectus.
 
 ### H5. Lembretes
 
@@ -752,13 +861,14 @@ psql --dbname encorpus_spaziosalute -Atc "select count(*) from agendamentos"
 **Fazer:**
 
 ```
-restic snapshots --tag clinica:spaziosalute
-restic snapshots --host conectus
+restic snapshots --tag clinica:spaziosalute     # no Terminal do Encorpus
+restic snapshots --host conectus                # no Terminal do Conectus
+restic snapshots --host ecossistema             # no Terminal do Ecossistema
 ```
 
-**Conferir:** há snapshots das 3h e das 3h30.
+**Conferir:** há snapshots das 3h (Encorpus), das 3h30 (Conectus) e das 4h (Ecossistema), cada um com o banco e os arquivos.
 
-**Se der errado:** rode à mão (B1 e B3) e veja o **Logs** do agendador.
+**Se der errado:** rode à mão (B1, B3 e, no Ecossistema, `php artisan ecossistema:backup`) e veja o **Logs** do agendador de cada um.
 
 ---
 
@@ -766,15 +876,15 @@ restic snapshots --host conectus
 
 Antes de qualquer volta, faça de novo o backup do B1 e do B3: ele guarda o que a clínica fez na versão nova.
 
-O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `php artisan migrate:status` (no Encorpus, `php artisan clinicas:executar "migrate:status"`) que as migrations novas estão todas no mesmo lote, o mais alto. Se uma subida falhou e foi repetida, pode haver dois lotes: nesse caso, use `--step=` com o número de migrations novas (23 no Conectus, 11 em cada clínica do Encorpus).
+O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `php artisan migrate:status` (no Encorpus, `php artisan clinicas:executar "migrate:status"`) que as migrations novas estão todas no mesmo lote, o mais alto. Se uma subida falhou e foi repetida, pode haver dois lotes: nesse caso, use `--step=` com o número de migrations novas (24 no Conectus, 11 em cada clínica do Encorpus).
 
 | Etapa                                   | Como desfazer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A, B                                    | Nada a desfazer. Apague as cópias `antes-da-1.0-*.dump` só depois da seção H.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| C (Ecossistema)                         | Pare ou apague o recurso no Coolify e o registro DNS. Não afeta o Encorpus nem o Conectus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| C (Ecossistema)                         | Pare ou apague o recurso no Coolify e o registro DNS. O bucket do backup (B7) pode ficar. Não afeta o Encorpus nem o Conectus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | D (segredos)                            | Remova as variáveis novas. Com o código antigo, elas são ignoradas.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | E1 (fusão no main)                      | Sem tag, nada foi publicado. Se precisar, `git push --force-with-lease origin <commit-da-tag>:main`. O commit da v0.4.0 é `1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`; o da v0.47.0 é `aeee18b045eac3c70055c35463f38ea983106b18`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| E2 (Conectus), se o contêiner subiu     | **1)** No Terminal do contêiner conectus **novo**: `php artisan migrate:rollback --force`. Desfaz o lote da subida (as 23 migrations). Ensaiado: volta ao esquema da v0.4.0 sem perder dado antigo; perde o que foi criado depois nas tabelas novas (chamados, perguntas frequentes, benefícios de campanha). **2)** Imagem antiga: num computador com `docker login ghcr.io` de escrita, rode `docker pull ghcr.io/marcelo-c-nascimento/conectus:1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`, depois `docker tag` da mesma imagem como `:latest`, e `docker push ghcr.io/marcelo-c-nascimento/conectus:latest`. **3)** No Coolify, **Redeploy** do recurso. **4)** O Painel MarkCel volta em `/markcel`. |
+| E2 (Conectus), se o contêiner subiu     | **1)** No Terminal do contêiner conectus **novo**: `php artisan migrate:rollback --force`. Desfaz o lote da subida (as 24 migrations). Ensaiado: volta ao esquema da v0.4.0 sem perder dado antigo; perde o que foi criado depois nas tabelas novas (chamados, perguntas frequentes, benefícios de campanha). **2)** Imagem antiga: num computador com `docker login ghcr.io` de escrita, rode `docker pull ghcr.io/marcelo-c-nascimento/conectus:1aadf6c48d372c0b8ccfb5747d702b58a09d6e8f`, depois `docker tag` da mesma imagem como `:latest`, e `docker push ghcr.io/marcelo-c-nascimento/conectus:latest`. **3)** No Coolify, **Redeploy** do recurso. **4)** O Painel MarkCel volta em `/markcel`. |
 | E2 (Conectus), se o contêiner não subiu | Faça o passo 2 da linha acima (imagem antiga) e, no contêiner antigo, `php artisan conectus:restaurar --confirmar=conectus`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | E3 (Encorpus), se o contêiner subiu     | **1)** No Terminal novo: `php artisan clinicas:executar "migrate:rollback --force"`. Desfaz o lote da subida em cada clínica (as 11 migrations). Ensaiado na cópia da clínica: volta ao esquema da v0.47.0 sem perder dado antigo. O central fica como está: as 3 migrations dele só acrescentam colunas, que o código antigo ignora. **2)** Imagem antiga: o mesmo processo, com `ghcr.io/marcelo-c-nascimento/encorpus:aeee18b045eac3c70055c35463f38ea983106b18`. **3)** **Redeploy**. O `/plataforma` volta.                                                                                                                                                                                         |
 | E3 (Encorpus), clínica "em manutenção"  | A migração dela falhou. Com a imagem nova, leia o log. Com a imagem antiga (passo 2 acima), `php artisan clinicas:restaurar spaziosalute --confirmar=spaziosalute`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -796,7 +906,7 @@ O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `p
 - **Secretária virtual numa tela só**, com o que ela consulta e faz.
     - Ela passa a mandar recibo, nota e declaração em PDF na conversa.
     - Ela abre **pedidos para a equipe**, que o Administrador e o Supervisor aprovam ou recusam.
-- **Perguntas frequentes** substituem "Perguntas e respostas". O texto livre de informações virou um item "a revisar" (F8).
+- **Perguntas frequentes** substituem "Perguntas e respostas". O texto livre de informações virou o primeiro item, ativo, que a clínica pode separar em perguntas quando quiser (F8). A secretária sabe o mesmo que antes.
 - **Documentos recebidos**:
     - a secretária confere guia e comprovante;
     - cada aviso diz qual é o documento;

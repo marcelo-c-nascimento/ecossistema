@@ -148,7 +148,7 @@ function sair(): void {
 
         <div class="flex min-w-0 flex-1 flex-col">
             <header
-                class="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 md:h-14 md:flex-nowrap md:py-0 md:px-8"
+                class="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 md:h-14 md:flex-nowrap md:px-8 md:py-0"
             >
                 <div class="md:hidden"><MarcaEcossistema /></div>
                 <nav class="flex flex-wrap gap-x-3 gap-y-1 text-sm md:hidden">

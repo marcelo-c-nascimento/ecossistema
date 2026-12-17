@@ -1,0 +1,213 @@
+# Ecossistema em produção: o recurso "Docker Compose" do projeto Ecossistema no Coolify (docs/PRODUCAO.md).
+#
+# Uma imagem só (ghcr.io/marcelo-c-nascimento/ecossistema, publicada pela tag vX.Y.Z), três papéis:
+# ecossistema (a aplicação, com as migrations e a carga inicial ao subir), fila e agendador. Mais o
+# PostgreSQL, só na rede interna deste compose: sem domínio nem porta publicada.
+#
+# O domínio é dado no Coolify, no serviço ecossistema: https://ecossistema.markcel.com.br:8080 (o
+# :8080 é a porta do contêiner, não a pública).
+# Sem âncoras do YAML (o Coolify reescreve o arquivo): o ambiente se repete nos três papéis
+# (tests/Feature/ComposeDeProducaoTest.php confere). As variáveis ${...} vêm da aba Environment
+# Variables do recurso (modelo: .env.production.example).
+
+services:
+    ecossistema:
+        image: 'ghcr.io/marcelo-c-nascimento/ecossistema:latest'
+        pull_policy: always
+        restart: unless-stopped
+        # Só este papel roda as migrations (e a carga inicial, que é uma migration) ao subir
+        # (AUTORUN_ENABLED); a saúde é a do /up, da imagem.
+        environment:
+            APP_NAME: Ecossistema
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: '${APP_KEY}'
+            APP_URL: '${APP_URL}'
+            APP_LOCALE: pt_BR
+            APP_FALLBACK_LOCALE: pt_BR
+            APP_FAKER_LOCALE: pt_BR
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: '${LOG_LEVEL:-warning}'
+            DB_CONNECTION: pgsql
+            DB_HOST: pgsql
+            DB_PORT: '5432'
+            DB_DATABASE: '${DB_DATABASE:-ecossistema}'
+            DB_USERNAME: '${DB_USERNAME:-ecossistema}'
+            DB_PASSWORD: '${DB_PASSWORD}'
+            # Cache, sessões e fila no próprio PostgreSQL (sem Redis).
+            CACHE_STORE: database
+            SESSION_DRIVER: database
+            SESSION_ENCRYPT: 'true'
+            SESSION_SECURE_COOKIE: 'true'
+            QUEUE_CONNECTION: database
+            # Acima do --timeout=900 da fila: a ativação em andamento não é entregue de novo.
+            DB_QUEUE_RETRY_AFTER: '960'
+            FILESYSTEM_DISK: local
+            # Sem e-mail na 1.0 (com "log", nada sai): o primeiro usuário nasce pelo terminal.
+            MAIL_MAILER: '${MAIL_MAILER:-log}'
+            MAIL_HOST: '${MAIL_HOST:-}'
+            MAIL_PORT: '${MAIL_PORT:-587}'
+            MAIL_USERNAME: '${MAIL_USERNAME:-}'
+            MAIL_PASSWORD: '${MAIL_PASSWORD:-}'
+            MAIL_FROM_ADDRESS: '${MAIL_FROM_ADDRESS:-ecossistema@markcel.com.br}'
+            MAIL_FROM_NAME: 'Ecossistema MarkCel'
+            # Backup (o mesmo esquema do Conectus): restic no Backblaze B2; sem RESTIC_REPOSITORY, não é agendado.
+            RESTIC_REPOSITORY: '${RESTIC_REPOSITORY:-}'
+            RESTIC_PASSWORD: '${RESTIC_PASSWORD:-}'
+            AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-}'
+            AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-}'
+            ECOSSISTEMA_BACKUP_AS: '${ECOSSISTEMA_BACKUP_AS:-04:00}'
+            ECOSSISTEMA_FUSO_DO_BACKUP: '${ECOSSISTEMA_FUSO_DO_BACKUP:-America/Sao_Paulo}'
+            AUTORUN_ENABLED: 'true'
+        volumes:
+            - 'ecossistema-storage:/var/www/html/storage/app'
+        depends_on:
+            pgsql:
+                condition: service_healthy
+
+    # A fila: a ativação, a conversão e a exclusão (até 900 s cada), um job por vez.
+    fila:
+        image: 'ghcr.io/marcelo-c-nascimento/ecossistema:latest'
+        pull_policy: always
+        restart: unless-stopped
+        command:
+            [
+                'php',
+                '/var/www/html/artisan',
+                'queue:work',
+                '--tries=1',
+                '--timeout=900',
+                '--sleep=1',
+                '--max-time=3600',
+            ]
+        stop_grace_period: 910s
+        environment:
+            APP_NAME: Ecossistema
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: '${APP_KEY}'
+            APP_URL: '${APP_URL}'
+            APP_LOCALE: pt_BR
+            APP_FALLBACK_LOCALE: pt_BR
+            APP_FAKER_LOCALE: pt_BR
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: '${LOG_LEVEL:-warning}'
+            DB_CONNECTION: pgsql
+            DB_HOST: pgsql
+            DB_PORT: '5432'
+            DB_DATABASE: '${DB_DATABASE:-ecossistema}'
+            DB_USERNAME: '${DB_USERNAME:-ecossistema}'
+            DB_PASSWORD: '${DB_PASSWORD}'
+            # Cache, sessões e fila no próprio PostgreSQL (sem Redis).
+            CACHE_STORE: database
+            SESSION_DRIVER: database
+            SESSION_ENCRYPT: 'true'
+            SESSION_SECURE_COOKIE: 'true'
+            QUEUE_CONNECTION: database
+            # Acima do --timeout=900 da fila: a ativação em andamento não é entregue de novo.
+            DB_QUEUE_RETRY_AFTER: '960'
+            FILESYSTEM_DISK: local
+            # Sem e-mail na 1.0 (com "log", nada sai): o primeiro usuário nasce pelo terminal.
+            MAIL_MAILER: '${MAIL_MAILER:-log}'
+            MAIL_HOST: '${MAIL_HOST:-}'
+            MAIL_PORT: '${MAIL_PORT:-587}'
+            MAIL_USERNAME: '${MAIL_USERNAME:-}'
+            MAIL_PASSWORD: '${MAIL_PASSWORD:-}'
+            MAIL_FROM_ADDRESS: '${MAIL_FROM_ADDRESS:-ecossistema@markcel.com.br}'
+            MAIL_FROM_NAME: 'Ecossistema MarkCel'
+            # Backup (o mesmo esquema do Conectus): restic no Backblaze B2; sem RESTIC_REPOSITORY, não é agendado.
+            RESTIC_REPOSITORY: '${RESTIC_REPOSITORY:-}'
+            RESTIC_PASSWORD: '${RESTIC_PASSWORD:-}'
+            AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-}'
+            AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-}'
+            ECOSSISTEMA_BACKUP_AS: '${ECOSSISTEMA_BACKUP_AS:-04:00}'
+            ECOSSISTEMA_FUSO_DO_BACKUP: '${ECOSSISTEMA_FUSO_DO_BACKUP:-America/Sao_Paulo}'
+            AUTORUN_ENABLED: 'false'
+        volumes:
+            - 'ecossistema-storage:/var/www/html/storage/app'
+        depends_on:
+            ecossistema:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'healthcheck-queue']
+            start_period: 20s
+
+    # O agendador: o backup diário (ecossistema:backup).
+    agendador:
+        image: 'ghcr.io/marcelo-c-nascimento/ecossistema:latest'
+        pull_policy: always
+        restart: unless-stopped
+        command: ['php', '/var/www/html/artisan', 'schedule:work']
+        environment:
+            APP_NAME: Ecossistema
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: '${APP_KEY}'
+            APP_URL: '${APP_URL}'
+            APP_LOCALE: pt_BR
+            APP_FALLBACK_LOCALE: pt_BR
+            APP_FAKER_LOCALE: pt_BR
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: '${LOG_LEVEL:-warning}'
+            DB_CONNECTION: pgsql
+            DB_HOST: pgsql
+            DB_PORT: '5432'
+            DB_DATABASE: '${DB_DATABASE:-ecossistema}'
+            DB_USERNAME: '${DB_USERNAME:-ecossistema}'
+            DB_PASSWORD: '${DB_PASSWORD}'
+            # Cache, sessões e fila no próprio PostgreSQL (sem Redis).
+            CACHE_STORE: database
+            SESSION_DRIVER: database
+            SESSION_ENCRYPT: 'true'
+            SESSION_SECURE_COOKIE: 'true'
+            QUEUE_CONNECTION: database
+            # Acima do --timeout=900 da fila: a ativação em andamento não é entregue de novo.
+            DB_QUEUE_RETRY_AFTER: '960'
+            FILESYSTEM_DISK: local
+            # Sem e-mail na 1.0 (com "log", nada sai): o primeiro usuário nasce pelo terminal.
+            MAIL_MAILER: '${MAIL_MAILER:-log}'
+            MAIL_HOST: '${MAIL_HOST:-}'
+            MAIL_PORT: '${MAIL_PORT:-587}'
+            MAIL_USERNAME: '${MAIL_USERNAME:-}'
+            MAIL_PASSWORD: '${MAIL_PASSWORD:-}'
+            MAIL_FROM_ADDRESS: '${MAIL_FROM_ADDRESS:-ecossistema@markcel.com.br}'
+            MAIL_FROM_NAME: 'Ecossistema MarkCel'
+            # Backup (o mesmo esquema do Conectus): restic no Backblaze B2; sem RESTIC_REPOSITORY, não é agendado.
+            RESTIC_REPOSITORY: '${RESTIC_REPOSITORY:-}'
+            RESTIC_PASSWORD: '${RESTIC_PASSWORD:-}'
+            AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-}'
+            AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-}'
+            ECOSSISTEMA_BACKUP_AS: '${ECOSSISTEMA_BACKUP_AS:-04:00}'
+            ECOSSISTEMA_FUSO_DO_BACKUP: '${ECOSSISTEMA_FUSO_DO_BACKUP:-America/Sao_Paulo}'
+            AUTORUN_ENABLED: 'false'
+        volumes:
+            - 'ecossistema-storage:/var/www/html/storage/app'
+        depends_on:
+            ecossistema:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'healthcheck-schedule']
+            start_period: 20s
+
+    pgsql:
+        image: 'postgres:18-alpine'
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: '${DB_DATABASE:-ecossistema}'
+            POSTGRES_USER: '${DB_USERNAME:-ecossistema}'
+            POSTGRES_PASSWORD: '${DB_PASSWORD}'
+        volumes:
+            - 'ecossistema-pgsql:/var/lib/postgresql'
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'pg_isready -q -d "$${POSTGRES_DB}" -U "$${POSTGRES_USER}"',
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    ecossistema-storage:
+    ecossistema-pgsql:

@@ -30,7 +30,7 @@ const props = defineProps<Props>();
                 {{ sobretitulo }}
             </p>
             <h1
-                class="text-[28px] break-words leading-tight font-semibold tracking-tight text-foreground md:text-[32px]"
+                class="text-[28px] leading-tight font-semibold tracking-tight break-words text-foreground md:text-[32px]"
             >
                 {{ titulo }}
             </h1>

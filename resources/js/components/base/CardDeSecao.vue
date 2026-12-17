@@ -43,15 +43,7 @@ const props = defineProps<Props>();
             </div>
         </header>
         <!-- Nada passa da largura do cartão: a tabela quebra o texto nas colunas (sem rolagem). -->
-        <div
-            :class="
-                cn(
-                    'min-w-0',
-                    !semPadding && 'p-5',
-                    props.classDoCorpo,
-                )
-            "
-        >
+        <div :class="cn('min-w-0', !semPadding && 'p-5', props.classDoCorpo)">
             <slot />
         </div>
     </section>

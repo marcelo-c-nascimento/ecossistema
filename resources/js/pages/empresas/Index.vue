@@ -146,7 +146,9 @@ const lista = useListaNaMemoria(() => filtradas.value, {
                                             : s.situacao === 'ativada'
                                               ? ''
                                               : ` · ${s.situacaoRotulo.toLowerCase()}`
-                                    }}{{ s.demonstracao ? ' · demonstração' : '' }}</Badge
+                                    }}{{
+                                        s.demonstracao ? ' · demonstração' : ''
+                                    }}</Badge
                                 >
                                 <span
                                     v-if="!e.sistemas.length"
