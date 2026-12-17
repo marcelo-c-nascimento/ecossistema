@@ -140,14 +140,20 @@ function sair(): void {
                     </Link>
                 </div>
             </nav>
+            <p
+                class="px-3 pt-4 text-xs break-all text-sidebar-muted"
+                data-test="versao"
+            >
+                Versão {{ pagina.props.versao }}
+            </p>
         </aside>
 
         <div class="flex min-w-0 flex-1 flex-col">
             <header
-                class="flex h-14 items-center justify-between gap-3 border-b border-border bg-card px-4 md:px-8"
+                class="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 md:h-14 md:flex-nowrap md:py-0 md:px-8"
             >
                 <div class="md:hidden"><MarcaEcossistema /></div>
-                <nav class="flex gap-3 overflow-x-auto text-sm md:hidden">
+                <nav class="flex flex-wrap gap-x-3 gap-y-1 text-sm md:hidden">
                     <Link
                         v-for="item in todos"
                         :key="item.href"

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Sistema;
 use App\Models\Usuario;
+use App\Support\VersaoDoCodigo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -42,6 +43,8 @@ class HandleInertiaRequests extends Middleware
                 ? Sistema::query()->servicos()->orderBy('nome')->get(['codigo', 'nome'])
                 : [],
             'toast' => fn () => $this->toast($request),
+            // A versão do código em execução (git describe, o arquivo VERSAO do build ou "desconhecida").
+            'versao' => fn () => app(VersaoDoCodigo::class)->atual(),
             // O resultado do envio a cada sistema (suspender, reativar, módulos, desligar).
             'resultados' => fn () => $request->hasSession() ? $request->session()->get('resultados') : null,
         ];

@@ -49,7 +49,7 @@ function buscar(): void {
         />
     </form>
     <CardDeSecao sem-padding>
-        <div class="overflow-x-auto">
+        <div class="min-w-0">
             <table :class="classeDaTabela">
                 <thead>
                     <tr>
@@ -70,11 +70,11 @@ function buscar(): void {
                 </thead>
                 <tbody>
                     <tr v-for="r in registros.data" :key="r.id">
-                        <td class="whitespace-nowrap tabular-nums">
+                        <td class="tabular-nums">
                             {{ dataEHora(r.quando) }}
                         </td>
-                        <td class="whitespace-nowrap">{{ r.autor }}</td>
-                        <td class="min-w-64">{{ r.descricao }}</td>
+                        <td>{{ r.autor }}</td>
+                        <td>{{ r.descricao }}</td>
                         <td class="font-mono text-xs text-muted-foreground">
                             {{ r.acao }}
                         </td>

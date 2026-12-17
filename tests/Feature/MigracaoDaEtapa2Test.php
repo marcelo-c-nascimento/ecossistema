@@ -12,7 +12,9 @@ const MIGRATIONS_DA_ETAPA_2 = 4;
 
 it('migrates the Etapa 1 data without deleting companies, systems, contracts, groups, users or records', function () {
     // Volta o banco ao fim da Etapa 1.
-    Artisan::call('migrate:rollback', ['--step' => MIGRATIONS_DA_ETAPA_2, '--force' => true]);
+    // (mais as das etapas seguintes, que vêm depois e também saem).
+    $depois = count(array_filter(scandir(database_path('migrations')) ?: [], fn (string $f) => $f > '2026_12_18'));
+    Artisan::call('migrate:rollback', ['--step' => MIGRATIONS_DA_ETAPA_2 + $depois, '--force' => true]);
     expect(Schema::hasTable('tipos_de_empresa'))->toBeTrue()
         ->and(Schema::hasColumn('contratacoes', 'identificador'))->toBeFalse();
 

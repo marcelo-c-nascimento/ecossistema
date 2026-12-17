@@ -158,7 +158,9 @@ function testar(): void {
                     >em {{ dataEHora(sistema.estadoLidoEm) }}</span
                 >
             </p>
-            <dl class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+            <dl
+                class="mt-2 grid gap-x-4 gap-y-1 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] sm:grid-cols-[auto_minmax(0,1fr)]"
+            >
                 <dt class="text-muted-foreground">Versão</dt>
                 <dd>{{ sistema.estado.versao ?? '—' }}</dd>
                 <dt class="text-muted-foreground">Serviços que recebe</dt>

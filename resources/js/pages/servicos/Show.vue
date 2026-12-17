@@ -33,7 +33,7 @@ defineProps<{
         data-test="aviso-do-servico"
     >
         <Info class="mt-0.5 size-5 shrink-0 text-aviso" />
-        <div class="space-y-1">
+        <div class="min-w-0 space-y-1">
             <p class="font-semibold">
                 A operação de {{ servico.nome }} ainda está no Painel antigo.
             </p>

@@ -30,7 +30,7 @@ const props = defineProps<Props>();
                 {{ sobretitulo }}
             </p>
             <h1
-                class="truncate text-[28px] leading-tight font-semibold tracking-tight text-foreground md:text-[32px]"
+                class="text-[28px] break-words leading-tight font-semibold tracking-tight text-foreground md:text-[32px]"
             >
                 {{ titulo }}
             </h1>
@@ -41,7 +41,7 @@ const props = defineProps<Props>();
                 {{ descricao }}
             </p>
         </div>
-        <!-- As ações não encolhem antes do título (que se corta): os filtros ficam numa linha enquanto cabem. -->
+        <!-- As ações não encolhem antes do título (que quebra a linha): os filtros ficam numa linha enquanto cabem. -->
         <div
             v-if="$slots.acoes"
             class="flex flex-wrap items-center gap-2 md:max-w-[65%] md:shrink-0"

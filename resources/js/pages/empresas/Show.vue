@@ -290,7 +290,7 @@ function hospedeiro(c: Principal) {
 
     <form
         v-if="suspendendo"
-        class="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-end"
+        class="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-start"
         @submit.prevent="suspender"
     >
         <Campo
@@ -305,7 +305,10 @@ function hospedeiro(c: Principal) {
                 maxlength="255"
             />
         </Campo>
-        <Button type="submit" :disabled="suspensao.processing"
+        <Button
+            type="submit"
+            class="sm:mt-5"
+            :disabled="suspensao.processing"
             >Suspender</Button
         >
         <p class="text-xs text-muted-foreground sm:col-span-2">
@@ -315,7 +318,7 @@ function hospedeiro(c: Principal) {
     </form>
 
     <nav
-        class="flex gap-1 overflow-x-auto border-b border-border"
+        class="flex flex-wrap gap-1 border-b border-border"
         aria-label="Abas da empresa"
     >
         <button
@@ -469,7 +472,7 @@ function hospedeiro(c: Principal) {
 
         <form
             v-if="administrador && sistemasParaContratar.length"
-            class="grid gap-3 rounded-lg border border-dashed border-border p-4 sm:grid-cols-[1fr_auto] sm:items-end"
+            class="grid gap-3 rounded-lg border border-dashed border-border p-4 sm:grid-cols-[1fr_auto] sm:items-start"
             @submit.prevent="contratarSistema"
         >
             <Campo
@@ -493,7 +496,10 @@ function hospedeiro(c: Principal) {
                     </option>
                 </select>
             </Campo>
-            <Button type="submit" :disabled="contratar.processing"
+            <Button
+                type="submit"
+                class="sm:mt-5"
+                :disabled="contratar.processing"
                 ><Plus /> Contratar</Button
             >
         </form>
@@ -512,11 +518,11 @@ function hospedeiro(c: Principal) {
         <table v-if="registros.length" :class="classeDaTabela">
             <tbody>
                 <tr v-for="r in registros" :key="r.id">
-                    <td class="whitespace-nowrap tabular-nums">
+                    <td class="tabular-nums">
                         {{ dataEHora(r.quando) }}
                     </td>
-                    <td class="whitespace-nowrap">{{ r.autor }}</td>
-                    <td class="min-w-64">{{ r.descricao }}</td>
+                    <td>{{ r.autor }}</td>
+                    <td>{{ r.descricao }}</td>
                 </tr>
             </tbody>
         </table>

@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 import Campo from '@/components/base/Campo.vue';
+import AdministradoresDaEmpresa from '@/components/ecossistema/AdministradoresDaEmpresa.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,8 @@ import type {
 /**
  * Uma contratação dentro da ficha da empresa: o identificador no sistema e a demonstração
  * (editáveis só antes da ativação), a ativação em um passo (com a situação de cada passo e o
- * "Tentar de novo") e os módulos (liga e desliga).
+ * "Tentar de novo"), o endereço de acesso, os administradores (depois de ativada, quando o
+ * sistema os tem) e os módulos (liga e desliga).
  */
 const props = defineProps<{
     empresaId: number;
@@ -90,15 +92,27 @@ const form = useForm({
     identificador:
         props.contratacao.identificador ?? props.contratacao.sugestao ?? '',
     demonstracao: props.contratacao.demonstracao,
-    administrador: { nome: '', email: '' },
+    // O que foi salvo antes ("Salvar") volta preenchido e vai no "Ativar".
+    administrador: {
+        nome: props.contratacao.administrador?.nome ?? '',
+        email: props.contratacao.administrador?.email ?? '',
+    },
 });
 
 function salvar(): void {
     form.transform((d) => ({
         identificador: d.identificador,
         demonstracao: d.demonstracao,
+        ...(pedeAdministrador.value ? { administrador: d.administrador } : {}),
     })).put(base.value, { preserveScroll: true });
 }
+
+const mostraAdministradores = computed(
+    () =>
+        props.tipo === 'sistema' &&
+        c.value.situacao === 'ativada' &&
+        props.sistema.temAdministradores,
+);
 
 function ativar(): void {
     form.transform((d) => d).post(`${base.value}/ativar`, {
@@ -215,6 +229,23 @@ function corDoPasso(passo: PassoDaAtivacao): string {
                 >
                     {{ c.identificador ?? '—' }}
                 </p>
+            </Campo>
+
+            <Campo
+                v-if="temIdentificador && c.endereco"
+                rotulo="Endereço de acesso"
+                :para="`${prefixo}-endereco`"
+                ajuda="Onde a empresa entra no sistema (abre em nova aba)."
+            >
+                <a
+                    :id="`${prefixo}-endereco`"
+                    :href="c.endereco"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex min-h-10 items-center text-lg font-medium [overflow-wrap:anywhere] text-primary hover:underline"
+                    data-test="endereco"
+                    >{{ c.endereco }}</a
+                >
             </Campo>
 
             <fieldset
@@ -348,6 +379,14 @@ function corDoPasso(passo: PassoDaAtivacao): string {
                 </li>
             </ol>
         </div>
+
+        <AdministradoresDaEmpresa
+            v-if="mostraAdministradores"
+            :empresa-id="empresaId"
+            :contratacao-id="c.id"
+            :sistema-nome="sistema.nome"
+            :pode-editar="podeEditar"
+        />
 
         <div v-if="c.modulos.length" class="space-y-2">
             <p class="text-sm font-medium">Módulos de {{ sistema.nome }}</p>

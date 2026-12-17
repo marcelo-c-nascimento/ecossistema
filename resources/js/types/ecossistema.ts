@@ -75,6 +75,19 @@ export type ContratacaoNaTela = {
     ativacao: Ativacao | null;
     /** Falhou, ou parou no meio há mais de 15 minutos. */
     podeTentarDeNovo: boolean;
+    /** O primeiro administrador salvo (só antes da ativação). */
+    administrador: { nome: string; email: string } | null;
+    /** O endereço de acesso da empresa no sistema (enderecos.principal). */
+    endereco: string | null;
+};
+
+/** Um administrador da empresa dentro de um sistema (lido do sistema). */
+export type AdministradorDaEmpresa = {
+    id: number;
+    nome: string;
+    email: string;
+    situacao: 'convidado' | 'ativo' | 'inativo';
+    ultimo_acesso_em: string | null;
 };
 
 export type SistemaNaTela = {
@@ -84,6 +97,8 @@ export type SistemaNaTela = {
     papeis: string[];
     temApi: boolean;
     pedeAdministrador: boolean;
+    /** O sistema tem administradores por empresa (estado.caracteristicas.administradores). */
+    temAdministradores: boolean;
 };
 
 /** O resultado do envio a um sistema (suspender, reativar, módulos, desligar). */

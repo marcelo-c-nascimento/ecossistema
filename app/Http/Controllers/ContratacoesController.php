@@ -57,11 +57,19 @@ class ContratacoesController extends Controller
         $this->daEmpresa($empresa, $contratacao);
         $dados = $this->validarAntesDaAtivacao($request, $contratacao);
 
+        $administrador = $this->pedeAdministrador($contratacao) ? $this->validarAdministrador($request, false) : null;
+
+        if ($administrador !== null) {
+            $dados['administrador'] = $administrador;
+        }
+
         $contratacao->update($dados);
+        // O e-mail do administrador não vai para os registros (só se foi preenchido).
         Registros::registrar('empresa.contratacao_alterada', "Alterou {$this->nome($contratacao)} de {$empresa->nome}.", $empresa, [
             'contratacao' => $contratacao->id,
             'identificador' => $contratacao->identificador,
             'demonstracao' => $contratacao->demonstracao,
+            ...($administrador !== null ? ['administrador_preenchido' => $administrador['email'] !== ''] : []),
         ]);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Salvo.']);
@@ -118,11 +126,14 @@ class ContratacoesController extends Controller
 
         $administrador = null;
 
-        if ($contratacao->dentro_de_id === null && $contratacao->sistema->pede_administrador && $contratacao->situacao_da_ativacao !== SituacaoDaAtivacao::Antiga) {
-            $administrador = $request->validate([
-                'administrador.nome' => ['required', 'string', 'max:120'],
-                'administrador.email' => ['required', 'email', 'max:255'],
-            ], [], ['administrador.nome' => 'nome do administrador', 'administrador.email' => 'e-mail do administrador'])['administrador'];
+        if ($this->pedeAdministrador($contratacao)) {
+            // O que veio na tela; sem nada, o que foi salvo antes ("Salvar").
+            if (! $request->has('administrador') || ! filled($request->input('administrador.email'))) {
+                $request->merge(['administrador' => $contratacao->administrador ?? []]);
+            }
+
+            $administrador = $this->validarAdministrador($request, true);
+            $contratacao->update(['administrador' => $administrador]);
         }
 
         $this->conferirSePodeAtivar($contratacao);
@@ -130,7 +141,7 @@ class ContratacoesController extends Controller
         $contratacao->update(['ligado' => true, 'mudou_em' => now()]);
         $usuario = Auth::user() instanceof Usuario ? Auth::user() : null;
         $ativacao = Ativador::preparar($contratacao, $administrador !== null ? ['administrador' => $administrador] : [], $usuario);
-        ExecutarAtivacao::dispatchAfterResponse($ativacao->id);
+        ExecutarAtivacao::dispatch($ativacao->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => "Ativando {$this->nome($contratacao)}: acompanhe os passos."]);
     }
@@ -153,7 +164,7 @@ class ContratacoesController extends Controller
         $usuario = Auth::user() instanceof Usuario ? Auth::user() : null;
         $ativacao = Ativador::preparar($contratacao, $anterior !== null ? $anterior->dados : [], $usuario);
         Registros::registrar('ativacao.tentar_de_novo', "Tentou de novo ativar {$this->nome($contratacao)} de {$empresa->nome}.", $empresa, ['contratacao' => $contratacao->id, 'ativacao' => $ativacao->id]);
-        ExecutarAtivacao::dispatchAfterResponse($ativacao->id);
+        ExecutarAtivacao::dispatch($ativacao->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Recomeçando a ativação.']);
     }
@@ -213,7 +224,7 @@ class ContratacoesController extends Controller
         if ($ligado && ! $sistema->e_subsistema && $contratacao->ativada() && $hospedeiro->temApi()) {
             $usuario = Auth::user() instanceof Usuario ? Auth::user() : null;
             $ativacao = Ativador::preparar($dentro, [], $usuario);
-            ExecutarAtivacao::dispatchAfterResponse($ativacao->id);
+            ExecutarAtivacao::dispatch($ativacao->id);
 
             return back()->with('toast', ['type' => 'success', 'message' => "Ligando {$sistema->nome} em {$hospedeiro->nome}: acompanhe os passos."]);
         }
@@ -285,6 +296,32 @@ class ContratacoesController extends Controller
         }
 
         return ['identificador' => $dados['identificador'], 'demonstracao' => (bool) ($dados['demonstracao'] ?? $contratacao->demonstracao)];
+    }
+
+    private function pedeAdministrador(Contratacao $contratacao): bool
+    {
+        return $contratacao->dentro_de_id === null && $contratacao->sistema->pede_administrador && $contratacao->situacao_da_ativacao !== SituacaoDaAtivacao::Antiga;
+    }
+
+    /**
+     * O primeiro administrador: obrigatório no "Ativar"; no "Salvar", pode ficar em branco.
+     *
+     * @return array{nome: string, email: string}|null
+     */
+    private function validarAdministrador(Request $request, bool $obrigatorio): ?array
+    {
+        $regra = $obrigatorio ? 'required' : 'nullable';
+        $dados = $request->validate([
+            'administrador' => ['sometimes', 'array'],
+            'administrador.nome' => [$regra, 'string', 'max:120'],
+            'administrador.email' => [$regra, 'email', 'max:255'],
+        ], [], ['administrador.nome' => 'nome do administrador', 'administrador.email' => 'e-mail do administrador']);
+
+        if (! isset($dados['administrador'])) {
+            return null;
+        }
+
+        return ['nome' => trim((string) ($dados['administrador']['nome'] ?? '')), 'email' => trim((string) ($dados['administrador']['email'] ?? ''))];
     }
 
     private function conferirSePodeAtivar(Contratacao $contratacao): void

@@ -26,6 +26,7 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
         Route::get('empresas', [Controllers\EmpresasController::class, 'index'])->name('empresas.index');
         Route::get('empresas/nova', [Controllers\EmpresasController::class, 'create'])->middleware('can:administrar')->name('empresas.create');
         Route::get('empresas/{empresa}', [Controllers\EmpresasController::class, 'show'])->name('empresas.show');
+        Route::get('empresas/{empresa}/sistemas/{contratacao}/administradores', [Controllers\AdministradoresDaEmpresaController::class, 'index'])->middleware('throttle:60,1')->name('administradores.index');
 
         Route::get('sistemas', [Controllers\SistemasController::class, 'index'])->name('sistemas.index');
         Route::get('sistemas/novo', [Controllers\SistemasController::class, 'create'])->middleware('can:administrar')->name('sistemas.create');
@@ -53,6 +54,8 @@ Route::middleware(['auth', UsuarioAtivo::class])->group(function () {
             Route::post('empresas/{empresa}/sistemas/{contratacao}/tentar-de-novo', [Controllers\ContratacoesController::class, 'tentarDeNovo'])->name('contratacoes.tentar');
             Route::delete('empresas/{empresa}/sistemas/{contratacao}', [Controllers\ContratacoesController::class, 'destroy'])->name('contratacoes.destroy');
             Route::put('empresas/{empresa}/sistemas/{contratacao}/dentro/{sistema}', [Controllers\ContratacoesController::class, 'ligarDentro'])->name('contratacoes.dentro');
+            Route::post('empresas/{empresa}/sistemas/{contratacao}/administradores', [Controllers\AdministradoresDaEmpresaController::class, 'store'])->middleware('throttle:20,1')->name('administradores.store');
+            Route::put('empresas/{empresa}/sistemas/{contratacao}/administradores/{administrador}', [Controllers\AdministradoresDaEmpresaController::class, 'update'])->whereNumber('administrador')->middleware('throttle:20,1')->name('administradores.update');
 
             Route::post('sistemas', [Controllers\SistemasController::class, 'store'])->name('sistemas.store');
             Route::put('sistemas/{sistema}', [Controllers\SistemasController::class, 'update'])->name('sistemas.update');

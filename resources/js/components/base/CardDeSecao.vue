@@ -42,11 +42,11 @@ const props = defineProps<Props>();
                 <slot name="acao" />
             </div>
         </header>
-        <!-- A tabela larga rola dentro do cartão (não escapa nem corta os ícones da direita). -->
+        <!-- Nada passa da largura do cartão: a tabela quebra o texto nas colunas (sem rolagem). -->
         <div
             :class="
                 cn(
-                    'min-w-0 overflow-x-auto',
+                    'min-w-0',
                     !semPadding && 'p-5',
                     props.classDoCorpo,
                 )

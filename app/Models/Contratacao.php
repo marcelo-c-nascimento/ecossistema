@@ -27,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property array{token?: string, segredo_dos_avisos?: string}|null $credenciais
  * @property CarbonImmutable|null $enviada_em
  * @property string|null $erro_no_envio
+ * @property array{nome?: string, email?: string}|null $administrador o primeiro administrador (antes da ativação)
+ * @property string|null $endereco o endereço de acesso da empresa no sistema (enderecos.principal)
  * @property CarbonImmutable|null $mudou_em
  * @property-read Empresa $empresa
  * @property-read Sistema $sistema
@@ -57,6 +59,7 @@ class Contratacao extends Model
             'ativada_em' => 'datetime',
             'credenciais' => 'encrypted:array',
             'enviada_em' => 'datetime',
+            'administrador' => 'array',
         ];
     }
 

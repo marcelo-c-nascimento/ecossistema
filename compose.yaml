@@ -21,6 +21,24 @@ services:
         depends_on:
             - pgsql
             - mailpit
+    # A fila: roda a ativação (os passos um a um) fora do pedido da tela, que acompanha ao vivo.
+    # Precisa de QUEUE_CONNECTION=database no .env.
+    fila:
+        image: 'sail-8.5/app'
+        command: ['php', '/var/www/html/artisan', 'queue:work', '--tries=1', '--timeout=900', '--sleep=1']
+        restart: unless-stopped
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - pgsql
+            - mailpit
     pgsql:
         image: 'postgres:18-alpine'
         ports:

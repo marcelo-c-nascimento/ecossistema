@@ -129,7 +129,8 @@ class Provisionamento
                 ]);
                 $nome = "{$contratacao->sistema->nome} em {$hospedeiro->sistema->nome}";
             } else {
-                ClienteDoSistema::para($contratacao->sistema)->put('empresas/'.$contratacao->identificador, self::corpoDaEmpresa($contratacao));
+                $resposta = ClienteDoSistema::para($contratacao->sistema)->put('empresas/'.$contratacao->identificador, self::corpoDaEmpresa($contratacao));
+                $contratacao->endereco = self::enderecoDaResposta($resposta) ?? $contratacao->endereco;
             }
         } catch (Throwable $e) {
             $mensagem = $e instanceof FalhaNoSistema ? $e->getMessage() : 'Erro inesperado ao falar com o sistema.';
@@ -163,6 +164,18 @@ class Provisionamento
         }
 
         return $resultados;
+    }
+
+    /**
+     * O endereço de acesso da empresa numa resposta do sistema (enderecos.principal), só http(s).
+     *
+     * @param  array<string, mixed>  $empresa
+     */
+    public static function enderecoDaResposta(array $empresa): ?string
+    {
+        $principal = $empresa['enderecos']['principal'] ?? null;
+
+        return is_string($principal) && preg_match('#^https?://#i', $principal) === 1 ? mb_substr(rtrim($principal, '/'), 0, 255) : null;
     }
 
     /** O endereço principal da empresa num sistema (o que ele devolve em enderecos.principal). */

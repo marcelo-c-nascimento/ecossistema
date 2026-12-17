@@ -191,7 +191,7 @@ async function excluir(): Promise<void> {
                         :key="e.contratacao"
                         class="hover:bg-muted/50"
                     >
-                        <td class="min-w-40">
+                        <td>
                             <Link
                                 :href="`/empresas/${e.id}?aba=sistemas`"
                                 class="font-medium hover:text-primary"
@@ -208,7 +208,7 @@ async function excluir(): Promise<void> {
                         <td class="font-mono text-xs">
                             {{ e.identificador ?? '—' }}
                         </td>
-                        <td class="whitespace-nowrap">{{ e.como }}</td>
+                        <td>{{ e.como }}</td>
                         <td>
                             <span class="flex flex-wrap gap-1">
                                 <Badge :variant="corDaAtivacao(e.ativacao)">{{
@@ -290,7 +290,7 @@ async function excluir(): Promise<void> {
             <tbody>
                 <template v-for="m in modulos" :key="m.id">
                     <tr :data-test="`modulo-${m.chave}`">
-                        <td class="min-w-48">
+                        <td>
                             <span class="font-medium">{{ m.nome }}</span>
                             <Badge
                                 v-if="m.foraDoSistema"
@@ -305,13 +305,13 @@ async function excluir(): Promise<void> {
                                 >{{ m.descricao }}</span
                             >
                         </td>
-                        <td class="font-mono text-xs whitespace-nowrap">
+                        <td class="font-mono text-xs">
                             {{ m.chave }}
                         </td>
-                        <td class="whitespace-nowrap tabular-nums">
+                        <td class="tabular-nums">
                             {{ m.desligadoEm }} empresa(s)
                         </td>
-                        <td v-if="administrador" class="whitespace-nowrap">
+                        <td v-if="administrador">
                             <span class="flex justify-end gap-1">
                                 <Button
                                     size="icon-sm"

@@ -29,6 +29,8 @@ declare module '@inertiajs/core' {
             toast: FlashToast | null;
             /** O resultado do envio a cada sistema (suspender, reativar, módulos). */
             resultados: ResultadoDoEnvio[] | null;
+            /** A versão do código do Ecossistema em execução. */
+            versao: string;
             [key: string]: unknown;
         };
     }

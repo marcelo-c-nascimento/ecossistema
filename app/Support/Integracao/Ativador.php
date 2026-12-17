@@ -219,6 +219,8 @@ class Ativador
                 throw new FalhaNoSistema("{$sistema->nome} devolveu a empresa na situação \"".(is_string($situacao) ? $situacao : '?').'".');
             }
 
+            $c->update(['endereco' => Provisionamento::enderecoDaResposta($empresa) ?? $c->endereco]);
+
             return "{$sistema->nome} confirmou a empresa ({$situacao}).";
         }
 

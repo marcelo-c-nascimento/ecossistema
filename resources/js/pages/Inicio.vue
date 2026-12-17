@@ -135,7 +135,7 @@ const cartao =
             </thead>
             <tbody>
                 <tr v-for="s in lista.pagina.value.data" :key="s.id">
-                    <td class="min-w-40">
+                    <td>
                         <Link
                             :href="`/sistemas/${s.id}`"
                             class="font-medium hover:text-primary"
@@ -182,11 +182,11 @@ const cartao =
         <table v-if="registros.length" :class="classeDaTabela">
             <tbody>
                 <tr v-for="r in registros" :key="r.id">
-                    <td class="whitespace-nowrap tabular-nums">
+                    <td class="tabular-nums">
                         {{ dataEHora(r.quando) }}
                     </td>
-                    <td class="whitespace-nowrap">{{ r.autor }}</td>
-                    <td class="min-w-64">{{ r.descricao }}</td>
+                    <td>{{ r.autor }}</td>
+                    <td>{{ r.descricao }}</td>
                 </tr>
             </tbody>
         </table>

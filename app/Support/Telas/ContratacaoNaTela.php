@@ -38,6 +38,9 @@ class ContratacaoNaTela
             ])->values()->all(),
             'ativacao' => $c->ultimaAtivacao?->paraATela(),
             'podeTentarDeNovo' => $c->podeTentarDeNovo(),
+            // O primeiro administrador salvo (só antes da ativação; depois, a lista vem do sistema).
+            'administrador' => $antes ? ['nome' => $c->administrador['nome'] ?? '', 'email' => $c->administrador['email'] ?? ''] : null,
+            'endereco' => $c->endereco,
         ];
     }
 
@@ -51,6 +54,8 @@ class ContratacaoNaTela
             'papeis' => $s->papeis(),
             'temApi' => $s->temApi(),
             'pedeAdministrador' => $s->pede_administrador,
+            // O sistema tem administradores por empresa (GET estado: caracteristicas.administradores).
+            'temAdministradores' => ($s->estado['caracteristicas']['administradores'] ?? false) === true,
         ];
     }
 }
