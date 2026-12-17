@@ -1237,26 +1237,42 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                         <TituloDaColuna coluna="nome" :lista="lista.controle"
                             >Nome</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="tipo" :lista="lista.controle"
+                        <TituloDaColuna
+                            coluna="tipo"
+                            class="max-sm:hidden"
+                            :lista="lista.controle"
                             >Tipo da data</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="dia" :lista="lista.controle"
+                        <TituloDaColuna
+                            coluna="dia"
+                            class="max-sm:hidden"
+                            :lista="lista.controle"
                             >Dia da comemoração</TituloDaColuna
                         >
                         <TituloDaColuna coluna="periodo" :lista="lista.controle"
                             >Próximo período</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="ligada" :lista="lista.controle"
+                        <TituloDaColuna
+                            coluna="ligada"
+                            class="max-sm:hidden"
+                            :lista="lista.controle"
                             >Ligada</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="confete" :lista="lista.controle"
+                        <TituloDaColuna
+                            coluna="confete"
+                            class="max-sm:hidden"
+                            :lista="lista.controle"
                             >Confete</TituloDaColuna
                         >
-                        <TituloDaColuna coluna="imagens" :lista="lista.controle"
+                        <TituloDaColuna
+                            coluna="imagens"
+                            class="max-sm:hidden"
+                            :lista="lista.controle"
                             >Topo</TituloDaColuna
                         >
                         <TituloDaColuna
                             coluna="cruzamentos"
+                            class="max-sm:hidden"
                             :lista="lista.controle"
                             >Cruza com</TituloDaColuna
                         >
@@ -1287,8 +1303,8 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                                 >Hoje</Badge
                             >
                         </td>
-                        <td>{{ d.tipo_nome }}</td>
-                        <td class="tabular-nums">
+                        <td class="max-sm:hidden">{{ d.tipo_nome }}</td>
+                        <td class="tabular-nums max-sm:hidden">
                             {{ d.proximo ? formatar(d.proximo.dia) : '—' }}
                         </td>
                         <td class="tabular-nums">
@@ -1298,10 +1314,16 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                                     : '—'
                             }}
                         </td>
-                        <td>{{ d.ligada ? 'Sim' : 'Não' }}</td>
-                        <td>{{ d.confete ? 'Sim' : 'Não' }}</td>
-                        <td>{{ d.pecas.topo ? 'Enviado' : 'Sem topo' }}</td>
-                        <td :data-test="`cruza-${d.id}`">
+                        <td class="max-sm:hidden">
+                            {{ d.ligada ? 'Sim' : 'Não' }}
+                        </td>
+                        <td class="max-sm:hidden">
+                            {{ d.confete ? 'Sim' : 'Não' }}
+                        </td>
+                        <td class="max-sm:hidden">
+                            {{ d.pecas.topo ? 'Enviado' : 'Sem topo' }}
+                        </td>
+                        <td class="max-sm:hidden" :data-test="`cruza-${d.id}`">
                             <span
                                 v-if="d.conflitos.length"
                                 class="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"
@@ -1317,6 +1339,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                                 variant="outline"
                                 size="sm"
                                 :data-test="`alternar-previa-${d.id}`"
+                                class="h-auto max-w-full whitespace-normal"
                                 @click.stop="alternarPrevia(d)"
                             >
                                 <template v-if="previa === d.id">
