@@ -18,8 +18,8 @@ Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema
 | Sistema     | No ar hoje | Vai para | Commits desde a tag | Migrations novas                                                        |
 | ----------- | ---------- | -------- | ------------------- | ----------------------------------------------------------------------- |
 | Encorpus    | v0.47.0    | v1.0.0   | 88                  | 11 em cada clínica + 3 no central                                       |
-| Conectus    | v0.4.0     | v1.0.0   | 99                  | 25                                                                      |
-| Ecossistema | (nenhuma)  | v1.0.0   | 31 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
+| Conectus    | v0.4.0     | v1.0.0   | 102                 | 25                                                                      |
+| Ecossistema | (nenhuma)  | v1.0.0   | 33 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
 
 **Migrations que mexem em dado que já existe (nenhuma apaga dado da clínica):**
 
@@ -108,7 +108,7 @@ git -C ~/Projetos/conectus merge-base --is-ancestor origin/main v1 && echo "cone
 
 - Encorpus e Conectus no `v1`, o Ecossistema no `main`, sem arquivo alterado.
 - As duas linhas "main é ancestral do v1" aparecem.
-- O Conectus tem os commits `e31e940` (o compose com as variáveis do Ecossistema) e `89301be`, `1672934` e `ebfc63e` (as perguntas frequentes nascem ativas, aprovadas e fora do limite; o backup gravado para o Início do Ecossistema; o rollback do aniversário volta ao esquema exato da v0.4.0), e o Ecossistema tem o `997f9e0` (a fila) e o commit do empacotamento e do backup, o mesmo que trouxe esta versão do roteiro.
+- O Conectus tem os commits `e31e940` (o compose com as variáveis do Ecossistema) e `89301be`, `1672934`, `ebfc63e`, `5cbf7aa`, `0cc5289` e `219b962` (as perguntas frequentes nascem ativas, aprovadas e fora do limite; o backup gravado para o Início do Ecossistema; o rollback do aniversário volta ao esquema exato da v0.4.0; o `composer ci:check` do CI passa num clone limpo), e o Ecossistema tem o `997f9e0` (a fila) e o commit do empacotamento e do backup, o mesmo que trouxe esta versão do roteiro.
 
 **Se der errado:** não comece. Se o main não for ancestral do v1, a fusão do passo E não será um fast-forward. Me chame.
 
