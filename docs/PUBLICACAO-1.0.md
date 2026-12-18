@@ -949,3 +949,27 @@ Depois da 1.0, a tela da Plataforma do Encorpus saiu, e com ela o único lugar q
 **Onde a data do backup do Encorpus aparecia antes:** só a de cada clínica, em Empresas › (a empresa) › aba **Sistemas** › cartão **Encorpus**, no resumo abaixo de "Domínios em Encorpus", no item **"Último backup"**, sem alerta. A do central não aparecia em lugar nenhum. Esse item continua lá.
 
 **Volta atrás:** no Encorpus, `php artisan migrate:rollback --database=central --path=database/migrations/central --step=1 --force` desfaz a migration (a tabela nova e a coluna nova); o código antigo não as usa. No Ecossistema não há migration.
+
+## L) Conectus 1.0.1, Encorpus 1.0.2 e Ecossistema 1.0.2: ligar a secretária pelo Encorpus
+
+Na 1.0, a secretária virtual só se ligava e desligava na tela do robô do Conectus (`/robo`). O Encorpus não leva a essa tela, e o texto da Secretária virtual mandava para **Jeito de atender**, que não tinha a caixa. Nesta versão, a caixa vai para Jeito de atender, e o texto do Encorpus leva até ela.
+
+| Sistema     | Vai para | O que muda                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conectus    | v1.0.1   | Secretária virtual › **Jeito de atender** ganha, no topo, o cartão **"Ligada ou desligada"**, com a caixa "Ligada: atende todas as conversas, 24 horas, todos os dias". Ela grava ao clicar em "Salvar", na mesma chave da tela do robô, e a tela avisa quando a IA não está disponível. Só quem configura a secretária pode mudar a caixa.             |
+| Encorpus    | v1.0.2   | Em Consultas, ações e identidade, o texto diz que a secretária é ligada e desligada na caixa "Ligada", com link para Jeito de atender. A tela de Conectus desligado diz que a ligação é feita no Ecossistema; antes, citava o "painel da plataforma". O roteiro de implantação (`docs/implantacao/roteiro-de-implantacao.html`) foi refeito para a 1.0. |
+| Ecossistema | v1.0.2   | A descrição do cartão Backups do Início não cita mais nenhum sistema pelo nome. `VERSAO` 1.0.2.                                                                                                                                                                                                                                                         |
+
+**Commits:**
+
+- Conectus: `fbf6f81`.
+- Encorpus: `2147a75` (o roteiro) e `2e64ba0`.
+- Ecossistema: o commit que traz esta seção.
+
+**Migration:** nenhuma.
+
+**Ordem:** a ordem é livre, porque as três versões são independentes. Se o Encorpus novo rodar com o Conectus antigo, o link leva a Jeito de atender ainda sem a caixa.
+
+**Conferir:** no Encorpus, abra Conectus › Configurações › Secretária virtual › Consultas, ações e identidade e clique no link "Jeito de atender". No quadro do Conectus, o cartão "Ligada ou desligada" mostra a situação atual. No Ecossistema, o cartão Backups do Início tem a descrição nova.
+
+**Volta atrás:** basta voltar à tag anterior de cada sistema (Conectus v1.0.0, Encorpus v1.0.1, Ecossistema v1.0.1). Nenhum dado muda: a caixa grava a mesma configuração que a tela do robô já gravava.

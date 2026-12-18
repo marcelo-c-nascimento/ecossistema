@@ -130,7 +130,7 @@ const cartao =
 
     <CardDeSecao
         titulo="Backups"
-        descricao="O último backup do Ecossistema, do Conectus e do Encorpus (o central e cada clínica): banco e arquivos, todo dia de madrugada."
+        descricao="O último backup de cada sistema e de cada parte que ele informa em separado: a situação, quando rodou e o último que deu certo."
         sem-padding
     >
         <Deferred data="backups">
