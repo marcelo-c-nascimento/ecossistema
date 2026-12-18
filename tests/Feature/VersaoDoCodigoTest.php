@@ -37,7 +37,7 @@ it('keeps only the number of a version text, never the commit code', function (m
 ]);
 
 it('the Ecossistema has its own number in the VERSAO file of the repository', function () {
-    expect(VersaoDoCodigo::numerica(File::get(base_path(VersaoDoCodigo::ARQUIVO))))->toBe('1.0.0');
+    expect(VersaoDoCodigo::numerica(File::get(base_path(VersaoDoCodigo::ARQUIVO))))->toBe('1.0.1');
 });
 
 it('uses the VERSAO file first, without running git', function () {

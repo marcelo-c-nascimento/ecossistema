@@ -26,6 +26,7 @@ type LinhaDoSistema = {
 
 type SituacaoDoBackup = {
     sistema: string;
+    chave: string;
     situacao:
         | 'ok'
         | 'falhou'
@@ -129,7 +130,7 @@ const cartao =
 
     <CardDeSecao
         titulo="Backups"
-        descricao="O último backup do Ecossistema e do Conectus (banco e arquivos, todo dia de madrugada)."
+        descricao="O último backup do Ecossistema, do Conectus e do Encorpus (o central e cada clínica): banco e arquivos, todo dia de madrugada."
         sem-padding
     >
         <Deferred data="backups">
@@ -147,7 +148,7 @@ const cartao =
                     <TriangleAlert />
                     <AlertTitle>Backup precisa de atenção</AlertTitle>
                     <AlertDescription>
-                        <p v-for="b in backupsComAlerta" :key="b.sistema">
+                        <p v-for="b in backupsComAlerta" :key="b.chave">
                             <strong>{{ b.sistema }}:</strong> {{ b.mensagem }}
                         </p>
                     </AlertDescription>
@@ -165,8 +166,8 @@ const cartao =
                 <tbody>
                     <tr
                         v-for="b in backups ?? []"
-                        :key="b.sistema"
-                        :data-test="`backup-${b.sistema}`"
+                        :key="b.chave"
+                        :data-test="`backup-${b.chave}`"
                     >
                         <td class="font-medium">{{ b.sistema }}</td>
                         <td>

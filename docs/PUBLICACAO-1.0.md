@@ -19,7 +19,7 @@ Referências que este roteiro usa: `ecossistema/docs/PRODUCAO.md` (o Ecossistema
 | ----------- | ---------- | -------- | ------------------- | ----------------------------------------------------------------------- |
 | Encorpus    | v0.47.0    | v1.0.0   | 88                  | 11 em cada clínica + 3 no central                                       |
 | Conectus    | v0.4.0     | v1.0.0   | 102                 | 25                                                                      |
-| Ecossistema | (nenhuma)  | v1.0.0   | 33 (sem remoto)     | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
+| Ecossistema | (nenhuma)  | v1.0.0   | 33                  | instalação nova; a carga inicial (sistemas e módulos) vem por migration |
 
 **Migrations que mexem em dado que já existe (nenhuma apaga dado da clínica):**
 
@@ -920,3 +920,32 @@ O `migrate:rollback` desfaz o **último lote**. Antes de usá-lo, confira com `p
 - **Campanhas**: início e fim, brinde e desconto (estes dependem do módulo Cupons, desligado na clínica).
 - No Conectus, **Secretária virtual e Inteligência artificial** viraram abas de Configurações.
 - A versão mostrada passa a ser só o número (1.0.0).
+
+---
+
+## K) Versão 1.0.1: o backup de todos os sistemas no Início do Ecossistema
+
+Depois da 1.0, a tela da Plataforma do Encorpus saiu, e com ela o único lugar que mostrava o último backup do Encorpus. Na 1.0.1, o cartão **Backups** do Início deixa de citar sistemas pelo nome. Ele lista o próprio Ecossistema e todo item de Sistemas marcado como sistema. Cada sistema informa o backup pelo mesmo contrato (`GET backup`, descrito em `docs/CONTRATO-DO-BACKUP.md`), e um sistema pode devolver várias linhas: o Encorpus devolve o **central** e **cada clínica**. A regra de alerta é a mesma para todos: falhou, atrasado, nunca rodou, não configurado, sem resposta. Um sistema sem a conexão (API), ou que ainda não tem o `GET backup`, aparece com alerta "Sem resposta"; ele não some do cartão. Os serviços (Suporte e Enfeites) ficam de fora, porque rodam dentro do Conectus.
+
+| Sistema     | Vai para | O que muda                                                                                                                                                                                                                                      |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Encorpus    | v1.0.1   | Cada execução do `clinicas:backup` fica registrada no central (antes, o resultado do central e da retenção ia só para o log). Cada clínica guarda a data do último backup que deu certo. A API do Ecossistema ganha o `GET backup`, em `itens`. |
+| Ecossistema | v1.0.1   | O cartão Backups segue a regra genérica, e o contrato está documentado. `VERSAO` 1.0.1.                                                                                                                                                         |
+| Conectus    | (fica)   | Nada: o `GET backup` dele já segue o contrato, na forma de um item só.                                                                                                                                                                          |
+
+**Commits:** Encorpus `d394e12` (mais o `76b2d3f`, a correção do teste instável que parou a tag v1.0.0 no CI); Ecossistema: o commit que traz esta seção.
+
+**Migration:** uma só, no **central** do Encorpus: `2027_03_10_000000_backups_da_plataforma`.
+
+- Ela cria a tabela `plataforma_backups` e acrescenta a coluna `plataforma_clinicas.ultimo_backup_ok_em`.
+- A coluna nova começa com a data do último backup de cada clínica, quando esse backup deu certo.
+- Não apaga nem muda dado que já existe.
+- Na multiclínica, o contêiner a aplica ao subir, como as outras do central.
+
+**Ordem:** primeiro o Encorpus, depois o Ecossistema. Se o Ecossistema novo rodar com o Encorpus antigo, o cartão mostra a linha "Encorpus · Sem resposta", sem quebrar o Início.
+
+**Conferir:** no Início, o cartão Backups tem as linhas "Encorpus · central" e "Encorpus · (cada clínica)". Até o primeiro `clinicas:backup` depois da subida, o central aparece como "Nunca rodou", porque o registro começa nesta versão. Cada clínica mostra o último backup que ela já tinha.
+
+**Onde a data do backup do Encorpus aparecia antes:** só a de cada clínica, em Empresas › (a empresa) › aba **Sistemas** › cartão **Encorpus**, no resumo abaixo de "Domínios em Encorpus", no item **"Último backup"**, sem alerta. A do central não aparecia em lugar nenhum. Esse item continua lá.
+
+**Volta atrás:** no Encorpus, `php artisan migrate:rollback --database=central --path=database/migrations/central --step=1 --force` desfaz a migration (a tabela nova e a coluna nova); o código antigo não as usa. No Ecossistema não há migration.
