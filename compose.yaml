@@ -47,8 +47,11 @@ services:
         depends_on:
             - pgsql
             - mailpit
+    # O banco e o correio voltam com a máquina, como a fila, que depende deles: sem isso a fila
+    # subia sozinha, não achava o banco e reiniciava sem parar (e derrubava o que rodasse nela).
     pgsql:
         image: 'postgres:18-alpine'
+        restart: unless-stopped
         ports:
             - '${FORWARD_DB_PORT:-5492}:5432'
         environment:
@@ -76,6 +79,7 @@ services:
             timeout: 5s
     mailpit:
         image: 'axllent/mailpit:latest'
+        restart: unless-stopped
         ports:
             - '${FORWARD_MAILPIT_PORT:-1055}:1025'
             - '${FORWARD_MAILPIT_DASHBOARD_PORT:-8055}:8025'
