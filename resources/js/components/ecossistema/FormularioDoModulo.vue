@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { usarParteDaBarra } from '@/components/base/barraUnica';
 import Campo from '@/components/base/Campo.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +15,11 @@ export type ModuloDoSistema = {
     desligadoEm: number;
 };
 
-/** Um módulo do sistema: a chave (a que o sistema usa; não muda), o nome, a descrição e a ordem. */
+/**
+ * Um módulo do sistema: a chave (a que o sistema usa; não muda), o nome, a descrição e a ordem.
+ * Grava pela barra única da ficha do sistema ("Salvar" fecha o formulário; "Descartar" desfaz e
+ * fecha); "Fechar" só fecha.
+ */
 const props = defineProps<{ sistemaId: number; modulo?: ModuloDoSistema }>();
 const emit = defineEmits<{ fechar: [] }>();
 
@@ -25,18 +30,41 @@ const form = useForm({
     ordem: props.modulo?.ordem ?? (null as number | null),
 });
 
-function salvar(): void {
-    const opcoes = { preserveScroll: true, onSuccess: () => emit('fechar') };
+function salvar(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        const opcoes = {
+            preserveScroll: true,
+            onSuccess: () => {
+                gravou = true;
+                emit('fechar');
+            },
+            onFinish: () => resolve(gravou),
+        };
 
-    if (props.modulo) {
-        form.transform(({ chave: _chave, ...resto }) => resto).put(
-            `/sistemas/${props.sistemaId}/modulos/${props.modulo.id}`,
-            opcoes,
-        );
-    } else {
-        form.post(`/sistemas/${props.sistemaId}/modulos`, opcoes);
-    }
+        if (props.modulo) {
+            form.transform(({ chave: _chave, ...resto }) => resto).put(
+                `/sistemas/${props.sistemaId}/modulos/${props.modulo.id}`,
+                opcoes,
+            );
+        } else {
+            form.post(`/sistemas/${props.sistemaId}/modulos`, opcoes);
+        }
+    });
 }
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+    emit('fechar');
+}
+
+usarParteDaBarra({
+    alterado: () => form.isDirty,
+    processando: () => form.processing,
+    salvar,
+    descartar,
+});
 </script>
 
 <template>
@@ -90,15 +118,13 @@ function salvar(): void {
             />
         </Campo>
         <div class="flex gap-2">
-            <Button type="submit" size="sm" :disabled="form.processing"
-                >Salvar</Button
-            >
             <Button
                 type="button"
                 size="sm"
                 variant="ghost"
+                data-test="fechar-modulo"
                 @click="emit('fechar')"
-                >Cancelar</Button
+                >Fechar</Button
             >
         </div>
     </form>

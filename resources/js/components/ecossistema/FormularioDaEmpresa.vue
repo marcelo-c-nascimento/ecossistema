@@ -2,7 +2,8 @@
 import { useForm } from '@inertiajs/vue3';
 import Campo from '@/components/base/Campo.vue';
 import CampoFormatado from '@/components/base/CampoFormatado.vue';
-import { Button } from '@/components/ui/button';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
+import { usarParteDaBarra } from '@/components/base/barraUnica';
 import { Input } from '@/components/ui/input';
 import { classeDoCampo } from '@/lib/estilos';
 
@@ -44,13 +45,41 @@ const form = useForm({
     grupo: props.empresa?.grupo ?? '',
 });
 
-function salvar(): void {
-    if (props.empresa) {
-        form.put(`/empresas/${props.empresa.id}`, { preserveScroll: true });
-    } else {
-        form.post('/empresas');
-    }
+function salvar(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+
+        if (props.empresa) {
+            form.put(`/empresas/${props.empresa.id}`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    gravou = true;
+                    form.defaults();
+                },
+                onFinish: () => resolve(gravou),
+            });
+        } else {
+            form.post('/empresas', {
+                onSuccess: () => (gravou = true),
+                onFinish: () => resolve(gravou),
+            });
+        }
+    });
 }
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+}
+
+/** Na ficha da empresa, os dados entram na barra única da tela. */
+const naBarraDaTela = usarParteDaBarra({
+    ativa: () => !props.somenteLeitura,
+    alterado: () => form.isDirty,
+    processando: () => form.processing,
+    salvar,
+    descartar,
+});
 </script>
 
 <template>
@@ -185,12 +214,13 @@ function salvar(): void {
             />
         </Campo>
 
-        <Button
-            v-if="!somenteLeitura"
-            type="submit"
-            class="w-fit"
-            :disabled="form.processing"
-            >{{ empresa ? 'Salvar' : 'Cadastrar empresa' }}</Button
-        >
+        <BarraDeAcoes
+            v-if="!somenteLeitura && !naBarraDaTela"
+            registro="empresa"
+            :criando="!empresa"
+            :alterado="form.isDirty"
+            :processando="form.processing"
+            @descartar="descartar"
+        />
     </form>
 </template>

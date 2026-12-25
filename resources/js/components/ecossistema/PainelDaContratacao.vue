@@ -13,6 +13,7 @@ import {
     Undo2,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { usarParteDaBarra } from '@/components/base/barraUnica';
 import Campo from '@/components/base/Campo.vue';
 import AdministradoresDaEmpresa from '@/components/ecossistema/AdministradoresDaEmpresa.vue';
 import JanelaDaDemonstracao from '@/components/ecossistema/JanelaDaDemonstracao.vue';
@@ -31,7 +32,7 @@ import type {
 
 /**
  * Uma contratação dentro da ficha da empresa: o identificador no sistema e a demonstração
- * (antes da ativação, a caixa com "Salvar"; depois, ou no sistema ligado do jeito antigo, os
+ * (antes da ativação, a caixa que grava pela barra da tela; depois, ou no sistema ligado do jeito antigo, os
  * botões "Converter em demonstração" e "Tirar da demonstração", com os passos ao vivo), a
  * ativação em um passo (com a situação de cada passo e o "Tentar de novo"), o endereço de acesso,
  * os administradores (depois de ativada, quando o sistema os tem) e os módulos (liga e desliga).
@@ -122,13 +123,48 @@ const form = useForm({
     },
 });
 
-function salvar(): void {
-    form.transform((d) => ({
-        identificador: d.identificador,
-        demonstracao: d.demonstracao,
-        ...(pedeAdministrador.value ? { administrador: d.administrador } : {}),
-    })).put(base.value, { preserveScroll: true });
+/** Antes da ativação, o identificador, a demonstração e o administrador gravam pela barra da tela. */
+const temOQueSalvar = computed(
+    () =>
+        props.podeEditar &&
+        (mostraCaixaDaDemonstracao.value ||
+            (temIdentificador.value &&
+                c.value.antesDaAtivacao &&
+                c.value.situacao !== 'antiga')),
+);
+
+function salvar(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        form.transform((d) => ({
+            identificador: d.identificador,
+            demonstracao: d.demonstracao,
+            ...(pedeAdministrador.value
+                ? { administrador: d.administrador }
+                : {}),
+        })).put(base.value, {
+            preserveScroll: true,
+            onSuccess: () => {
+                gravou = true;
+                form.defaults();
+            },
+            onFinish: () => resolve(gravou),
+        });
+    });
 }
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+}
+
+usarParteDaBarra({
+    ativa: () => temOQueSalvar.value,
+    alterado: () => form.isDirty,
+    processando: () => form.processing,
+    salvar,
+    descartar,
+});
 
 const mostraAdministradores = computed(
     () =>
@@ -344,20 +380,6 @@ function corDoPasso(passo: PassoDaAtivacao): string {
         </label>
 
         <div v-if="podeEditar" class="flex flex-wrap items-center gap-2">
-            <Button
-                v-if="
-                    mostraCaixaDaDemonstracao ||
-                    (temIdentificador &&
-                        c.antesDaAtivacao &&
-                        c.situacao !== 'antiga')
-                "
-                variant="outline"
-                size="sm"
-                :disabled="form.processing"
-                data-test="salvar"
-                @click="salvar"
-                >Salvar</Button
-            >
             <Button
                 v-if="c.podeConverter && !c.demonstracao"
                 variant="outline"

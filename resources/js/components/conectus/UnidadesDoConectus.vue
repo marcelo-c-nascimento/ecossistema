@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { Plug, Plus } from '@lucide/vue';
+import { Plug } from '@lucide/vue';
+import { computed } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,7 +14,8 @@ import { classeDaTabela } from '@/lib/estilos';
  * Empresas › a empresa › Sistemas › Painel do Conectus › Unidades e ligações: as unidades (filiais)
  * da empresa no Conectus e, em cada sistema ligado, o identificador de cada unidade, o endereço dos
  * avisos só desta empresa, ativa e principal. Ligar, tirar, o identificador da empresa e as
- * credenciais da ligação são da ativação (Empresas › a empresa › Sistemas).
+ * credenciais da ligação são da ativação (Empresas › a empresa › Sistemas). Uma barra só para a
+ * aba: "Salvar" grava as unidades e as ligações alteradas e cria a unidade nova, se preenchida.
  */
 type Unidade = {
     id: number;
@@ -65,23 +67,85 @@ const formsDeLigacao = Object.fromEntries(
     ]),
 );
 
-function criarUnidade(): void {
-    novaUnidade.post(`${props.painel}/unidades`, {
-        preserveScroll: true,
-        onSuccess: () => novaUnidade.reset(),
+type Envio = {
+    preserveScroll: boolean;
+    only?: string[];
+    onSuccess: () => void;
+    onFinish: () => void;
+};
+type Gravacao = {
+    form: {
+        isDirty: boolean;
+        processing: boolean;
+        defaults: () => void;
+        reset: () => void;
+        clearErrors: () => void;
+    };
+    enviar: (opcoes: Envio) => void;
+    /** Depois de gravar (a unidade nova volta a ficar em branco). */
+    depois?: () => void;
+};
+
+const gravacoes: Gravacao[] = [
+    ...unidades.map((u) => ({
+        form: formsDeUnidade[u.id],
+        enviar: (o: Envio) =>
+            formsDeUnidade[u.id].put(`${props.painel}/unidades/${u.id}`, o),
+    })),
+    ...ligacoes.map((l) => ({
+        form: formsDeLigacao[l.id],
+        enviar: (o: Envio) =>
+            formsDeLigacao[l.id].put(`${props.painel}/ligacoes/${l.id}`, o),
+    })),
+    {
+        form: novaUnidade,
+        enviar: (o: Envio) => novaUnidade.post(`${props.painel}/unidades`, o),
+        depois: () => novaUnidade.reset(),
+    },
+];
+
+const alterado = computed(() => gravacoes.some((g) => g.form.isDirty));
+const processando = computed(() => gravacoes.some((g) => g.form.processing));
+
+/**
+ * Grava uma parte. Antes da última, a resposta não traz os dados de novo (`only`): a aba se monta
+ * de novo com os dados que chegam, e as outras alterações ainda não foram gravadas.
+ */
+function gravar(g: Gravacao, ultima: boolean): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        g.enviar({
+            preserveScroll: true,
+            ...(ultima ? {} : { only: ['erro'] }),
+            onSuccess: () => {
+                gravou = true;
+
+                if (g.depois) {
+                    g.depois();
+                } else {
+                    g.form.defaults();
+                }
+            },
+            onFinish: () => resolve(gravou),
+        });
     });
 }
 
-function salvarUnidade(id: number): void {
-    formsDeUnidade[id].put(`${props.painel}/unidades/${id}`, {
-        preserveScroll: true,
-    });
+async function salvar(): Promise<void> {
+    const alteradas = gravacoes.filter((g) => g.form.isDirty);
+
+    for (const [n, g] of alteradas.entries()) {
+        if (!(await gravar(g, n === alteradas.length - 1))) {
+            return;
+        }
+    }
 }
 
-function salvarLigacao(id: number): void {
-    formsDeLigacao[id].put(`${props.painel}/ligacoes/${id}`, {
-        preserveScroll: true,
-    });
+function descartar(): void {
+    for (const g of gravacoes) {
+        g.form.reset();
+        g.form.clearErrors();
+    }
 }
 </script>
 
@@ -97,7 +161,6 @@ function salvarLigacao(id: number): void {
                     <th>Nome</th>
                     <th>Código</th>
                     <th>Ativa</th>
-                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -130,16 +193,6 @@ function salvarLigacao(id: number): void {
                             :disabled="!podeEditar"
                         />
                     </td>
-                    <td class="w-28 text-right">
-                        <Button
-                            v-if="podeEditar"
-                            size="sm"
-                            variant="outline"
-                            :disabled="formsDeUnidade[u.id].processing"
-                            @click="salvarUnidade(u.id)"
-                            >Salvar</Button
-                        >
-                    </td>
                 </tr>
             </tbody>
         </table>
@@ -148,8 +201,8 @@ function salvarLigacao(id: number): void {
         </p>
         <form
             v-if="podeEditar"
-            class="grid gap-3 border-t border-border p-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start"
-            @submit.prevent="criarUnidade"
+            class="grid gap-3 border-t border-border p-4 sm:grid-cols-[1fr_10rem] sm:items-start"
+            @submit.prevent="salvar"
         >
             <Campo
                 rotulo="Nova unidade"
@@ -160,19 +213,12 @@ function salvarLigacao(id: number): void {
                     id="nova_unidade"
                     v-model="novaUnidade.nome"
                     placeholder="Ex.: Unidade Centro"
-                    required
+                    data-test="nova-unidade"
                 />
             </Campo>
             <Campo rotulo="Código (opcional)" para="novo_codigo">
                 <Input id="novo_codigo" v-model="novaUnidade.codigo" />
             </Campo>
-            <Button
-                type="submit"
-                class="sm:mt-6"
-                :disabled="novaUnidade.processing"
-                data-test="adicionar-unidade"
-                ><Plus /> Adicionar</Button
-            >
         </form>
     </CardDeSecao>
 
@@ -257,17 +303,17 @@ function salvarLigacao(id: number): void {
                         ><Checkbox v-model="formsDeLigacao[l.id].principal" />
                         Principal</Label
                     >
-                    <Button
-                        v-if="podeEditar"
-                        size="sm"
-                        class="ml-auto"
-                        :disabled="formsDeLigacao[l.id].processing"
-                        :data-test="`salvar-ligacao-${l.id}`"
-                        @click="salvarLigacao(l.id)"
-                        >Salvar ligação</Button
-                    >
                 </div>
             </fieldset>
         </div>
     </CardDeSecao>
+    <BarraDeAcoes
+        v-if="podeEditar"
+        registro="unidades e ligações"
+        :alterado="alterado"
+        :processando="processando"
+        enviar="clique"
+        @salvar="salvar"
+        @descartar="descartar"
+    />
 </template>

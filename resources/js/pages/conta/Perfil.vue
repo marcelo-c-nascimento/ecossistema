@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -10,6 +11,18 @@ const props = defineProps<{
     usuario: { nome: string; email: string; papel: string };
 }>();
 const form = useForm({ nome: props.usuario.nome, email: props.usuario.email });
+
+function salvar(): void {
+    form.put('/conta/perfil', {
+        preserveScroll: true,
+        onSuccess: () => form.defaults(),
+    });
+}
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+}
 </script>
 
 <template>
@@ -30,7 +43,7 @@ const form = useForm({ nome: props.usuario.nome, email: props.usuario.email });
     <CardDeSecao>
         <form
             class="grid max-w-lg gap-4"
-            @submit.prevent="form.put('/conta/perfil')"
+            @submit.prevent="salvar"
         >
             <Campo rotulo="Nome" para="nome" :erro="form.errors.nome"
                 ><Input id="nome" v-model="form.nome" required
@@ -38,9 +51,12 @@ const form = useForm({ nome: props.usuario.nome, email: props.usuario.email });
             <Campo rotulo="E-mail" para="email" :erro="form.errors.email"
                 ><Input id="email" v-model="form.email" type="email" required
             /></Campo>
-            <Button type="submit" class="w-fit" :disabled="form.processing"
-                >Salvar</Button
-            >
+            <BarraDeAcoes
+                registro="perfil"
+                :alterado="form.isDirty"
+                :processando="form.processing"
+                @descartar="descartar"
+            />
         </form>
     </CardDeSecao>
 </template>

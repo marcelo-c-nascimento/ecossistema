@@ -2,6 +2,8 @@
 import { router, useForm } from '@inertiajs/vue3';
 import { PlugZap } from '@lucide/vue';
 import { ref } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
+import { usarParteDaBarra } from '@/components/base/barraUnica';
 import Campo from '@/components/base/Campo.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,12 +41,34 @@ const testando = ref(false);
 // No atributo estático, o "//" confunde a checagem de tipos do vue-tsc.
 const exemploDeEndereco = 'https://exemplo.com.br/ecossistema/v1';
 
-function salvar(): void {
-    conexao.put(`/sistemas/${props.sistema.id}/conexao`, {
-        preserveScroll: true,
-        onSuccess: () => conexao.reset('segredo_da_api'),
+function salvar(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        conexao.put(`/sistemas/${props.sistema.id}/conexao`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                gravou = true;
+                conexao.reset('segredo_da_api');
+                conexao.defaults();
+            },
+            onFinish: () => resolve(gravou),
+        });
     });
 }
+
+function descartar(): void {
+    conexao.reset();
+    conexao.clearErrors();
+}
+
+/** Na ficha do sistema, a conexão entra na barra única da tela. */
+const naBarraDaTela = usarParteDaBarra({
+    ativa: () => props.podeEditar,
+    alterado: () => conexao.isDirty,
+    processando: () => conexao.processing,
+    salvar,
+    descartar,
+});
 
 function testar(): void {
     testando.value = true;
@@ -129,13 +153,6 @@ function testar(): void {
 
         <div class="flex flex-wrap items-center gap-2">
             <Button
-                v-if="podeEditar"
-                type="submit"
-                size="sm"
-                :disabled="conexao.processing"
-                >Salvar a conexão</Button
-            >
-            <Button
                 type="button"
                 size="sm"
                 variant="outline"
@@ -181,5 +198,13 @@ function testar(): void {
                 </dd>
             </dl>
         </div>
+
+        <BarraDeAcoes
+            v-if="podeEditar && !naBarraDaTela"
+            registro="conexão do sistema"
+            :alterado="conexao.isDirty"
+            :processando="conexao.processing"
+            @descartar="descartar"
+        />
     </form>
 </template>

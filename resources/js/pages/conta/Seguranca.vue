@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -20,6 +21,11 @@ function salvarSenha(): void {
         preserveScroll: true,
         onFinish: () => form.reset(),
     });
+}
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
 }
 </script>
 
@@ -82,9 +88,12 @@ function salvarSenha(): void {
                     autocomplete="new-password"
                 />
             </Campo>
-            <Button type="submit" class="w-fit" :disabled="form.processing"
-                >Trocar senha</Button
-            >
+            <BarraDeAcoes
+                registro="senha"
+                :alterado="form.isDirty"
+                :processando="form.processing"
+                @descartar="descartar"
+            />
         </form>
     </CardDeSecao>
 </template>

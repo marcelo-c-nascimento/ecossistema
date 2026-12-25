@@ -169,7 +169,7 @@ Sem e-mail, a senha esquecida é refeita no mesmo Terminal: `php artisan ecossis
 
 ### 6.3 As conexões com os sistemas
 
-Em **Sistemas › (o sistema)**, cartão **Conexão com o sistema**: o **Endereço da API** e o **Segredo da API** (o mesmo `ECOSSISTEMA_SEGREDO` do Coolify do sistema), **Salvar a conexão** e **Testar a conexão**.
+Em **Sistemas › (o sistema)**, cartão **Conexão com o sistema**: o **Endereço da API** e o **Segredo da API** (o mesmo `ECOSSISTEMA_SEGREDO` do Coolify do sistema), **Salvar** (na barra no pé da tela) e **Testar a conexão**.
 
 | Sistema  | Endereço da API                                      |
 | -------- | ---------------------------------------------------- |

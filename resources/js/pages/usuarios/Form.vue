@@ -2,6 +2,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { Mail, ShieldOff, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -43,10 +44,18 @@ const form = useForm({
 
 function salvar(): void {
     if (props.usuario) {
-        form.put(`/usuarios/${props.usuario.id}`, { preserveScroll: true });
+        form.put(`/usuarios/${props.usuario.id}`, {
+            preserveScroll: true,
+            onSuccess: () => form.defaults(),
+        });
     } else {
         form.post('/usuarios');
     }
+}
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
 }
 
 async function redefinirDoisFatores(): Promise<void> {
@@ -180,9 +189,13 @@ async function excluir(): Promise<void> {
                 />
                 Ativo (desmarque para tirar o acesso na hora)
             </label>
-            <Button type="submit" class="w-fit" :disabled="form.processing">{{
-                usuario ? 'Salvar' : 'Cadastrar e enviar o convite'
-            }}</Button>
+            <BarraDeAcoes
+                registro="usuário"
+                :criando="!usuario"
+                :alterado="form.isDirty"
+                :processando="form.processing"
+                @descartar="descartar"
+            />
         </form>
     </CardDeSecao>
 </template>

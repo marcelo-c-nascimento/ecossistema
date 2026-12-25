@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
+import { usarParteDaBarra } from '@/components/base/barraUnica';
 import Campo from '@/components/base/Campo.vue';
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { classeDoCampo } from '@/lib/estilos';
 
@@ -50,13 +51,41 @@ const caixas = [
     },
 ] as const;
 
-function salvar(): void {
-    if (props.sistema) {
-        form.put(`/sistemas/${props.sistema.id}`, { preserveScroll: true });
-    } else {
-        form.post('/sistemas');
-    }
+function salvar(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+
+        if (props.sistema) {
+            form.put(`/sistemas/${props.sistema.id}`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    gravou = true;
+                    form.defaults();
+                },
+                onFinish: () => resolve(gravou),
+            });
+        } else {
+            form.post('/sistemas', {
+                onSuccess: () => (gravou = true),
+                onFinish: () => resolve(gravou),
+            });
+        }
+    });
 }
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+}
+
+/** Na ficha do sistema, os dados entram na barra única da tela. */
+const naBarraDaTela = usarParteDaBarra({
+    ativa: () => !props.somenteLeitura,
+    alterado: () => form.isDirty,
+    processando: () => form.processing,
+    salvar,
+    descartar,
+});
 </script>
 
 <template>
@@ -173,12 +202,13 @@ function salvar(): void {
             />
         </fieldset>
 
-        <Button
-            v-if="!somenteLeitura"
-            type="submit"
-            class="w-fit"
-            :disabled="form.processing"
-            >{{ sistema ? 'Salvar' : 'Cadastrar' }}</Button
-        >
+        <BarraDeAcoes
+            v-if="!somenteLeitura && !naBarraDaTela"
+            registro="sistema"
+            :criando="!sistema"
+            :alterado="form.isDirty"
+            :processando="form.processing"
+            @descartar="descartar"
+        />
     </form>
 </template>

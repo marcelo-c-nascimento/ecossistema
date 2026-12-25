@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
 import { Copy, Plug, Trash2 } from '@lucide/vue';
+import { computed } from 'vue';
 import { toast } from 'vue-sonner';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 import { Button } from '@/components/ui/button';
@@ -38,7 +40,8 @@ type Integracao = {
 /**
  * Empresas › a empresa › Sistemas › Painel do Conectus › Integrações: as chaves dos serviços
  * externos da empresa no Conectus (IA, Google, Firecrawl, ERP), com o teste. Os segredos nunca
- * voltam para a tela: em branco, fica o guardado.
+ * voltam para a tela: em branco, fica o guardado. Uma barra só para a aba: "Salvar" grava as
+ * integrações alteradas, uma depois da outra.
  */
 const props = defineProps<{
     /** O endereço do painel da empresa (a gravação vai a {painel}/integracoes/{tipo}). */
@@ -70,18 +73,52 @@ const forms = Object.fromEntries(
     ]),
 );
 
-function salvar(tipo: string): void {
-    forms[tipo].put(`${base}/${tipo}`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            for (const c of integracoes.find((i) => i.tipo === tipo)?.campos ??
-                []) {
-                if (c.secreto) {
-                    forms[tipo].credenciais[c.chave] = '';
+const tipos = integracoes.map((i) => i.tipo);
+const alterado = computed(() => tipos.some((t) => forms[t].isDirty));
+const processando = computed(() => tipos.some((t) => forms[t].processing));
+
+/**
+ * Grava uma integração. Antes da última, a resposta não traz os dados de novo (`only`): a aba se
+ * monta de novo com os dados que chegam, e as outras alterações ainda não foram gravadas.
+ */
+function salvarUma(tipo: string, ultima: boolean): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        forms[tipo].put(`${base}/${tipo}`, {
+            preserveScroll: true,
+            ...(ultima ? {} : { only: ['erro'] }),
+            onSuccess: () => {
+                gravou = true;
+
+                for (const c of integracoes.find((i) => i.tipo === tipo)
+                    ?.campos ?? []) {
+                    if (c.secreto) {
+                        forms[tipo].credenciais[c.chave] = '';
+                    }
                 }
-            }
-        },
+
+                forms[tipo].defaults();
+            },
+            onFinish: () => resolve(gravou),
+        });
     });
+}
+
+async function salvar(): Promise<void> {
+    const alteradas = tipos.filter((t) => forms[t].isDirty);
+
+    for (const [n, tipo] of alteradas.entries()) {
+        if (!(await salvarUma(tipo, n === alteradas.length - 1))) {
+            return;
+        }
+    }
+}
+
+function descartar(): void {
+    for (const t of tipos) {
+        forms[t].reset();
+        forms[t].clearErrors();
+    }
 }
 
 function testar(tipo: string): void {
@@ -138,7 +175,7 @@ function copiar(texto: string): void {
 
             <form
                 class="grid gap-4 sm:grid-cols-2"
-                @submit.prevent="salvar(i.tipo)"
+                @submit.prevent="salvar"
             >
                 <fieldset :disabled="!podeEditar" class="contents">
                     <Campo
@@ -223,13 +260,6 @@ function copiar(texto: string): void {
                         class="flex flex-wrap items-center gap-2 sm:col-span-2"
                     >
                         <Button
-                            v-if="podeEditar"
-                            type="submit"
-                            :disabled="forms[i.tipo].processing"
-                            :data-test="`salvar-${i.tipo}`"
-                            >Salvar</Button
-                        >
-                        <Button
                             v-if="podeEditar && i.cadastrada"
                             type="button"
                             variant="outline"
@@ -256,4 +286,13 @@ function copiar(texto: string): void {
             </form>
         </CardDeSecao>
     </div>
+    <BarraDeAcoes
+        v-if="podeEditar"
+        registro="integrações da empresa"
+        :alterado="alterado"
+        :processando="processando"
+        enviar="clique"
+        @salvar="salvar"
+        @descartar="descartar"
+    />
 </template>

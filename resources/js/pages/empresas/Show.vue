@@ -2,6 +2,8 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Ban, CircleAlert, CircleCheck, Play, Plus, Trash2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
+import { criarBarraUnica } from '@/components/base/barraUnica';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -53,6 +55,8 @@ const props = defineProps<{
 }>();
 
 const pagina = usePage();
+/** Uma barra só na ficha: o que se grava de cada sistema (antes da ativação) e os dados. */
+const barra = criarBarraUnica();
 const administrador = computed(
     () => !!pagina.props.auth.usuario?.administrador,
 );
@@ -566,4 +570,14 @@ function hospedeiro(c: Principal) {
             Nenhum registro.
         </p>
     </CardDeSecao>
+
+    <BarraDeAcoes
+        v-if="barra.temPartes.value"
+        registro="empresa"
+        :alterado="barra.alterado.value"
+        :processando="barra.processando.value"
+        enviar="clique"
+        @salvar="barra.salvar"
+        @descartar="barra.descartar"
+    />
 </template>

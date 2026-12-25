@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import Campo from '@/components/base/Campo.vue';
 import CampoFormatado from '@/components/base/CampoFormatado.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 
 /**
  * Empresas › a empresa › Sistemas › Painel do Conectus › Dados: o que é só do Conectus (fuso,
@@ -62,8 +62,26 @@ function salvar(): void {
     form.post(`${props.painel}/dados`, {
         forceFormData: true,
         preserveScroll: true,
-        onSuccess: () => form.reset('logo', 'remover_logo'),
+        onSuccess: () => {
+            form.reset('logo', 'remover_logo');
+            form.defaults();
+            limparCampoDoLogo();
+        },
     });
+}
+
+const campoDoLogo = ref<HTMLInputElement | null>(null);
+
+function limparCampoDoLogo(): void {
+    if (campoDoLogo.value) {
+        campoDoLogo.value.value = '';
+    }
+}
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
+    limparCampoDoLogo();
 }
 </script>
 
@@ -165,6 +183,7 @@ function salvar(): void {
                         />
                         <input
                             id="logo"
+                            ref="campoDoLogo"
                             type="file"
                             accept="image/*"
                             class="min-w-0 text-sm"
@@ -208,17 +227,15 @@ function salvar(): void {
                         data-test="empresa-suporte-celular"
                     />
                 </Campo>
-                <div v-if="podeEditar" class="flex justify-end md:col-span-2">
-                    <Button
-                        type="submit"
-                        :disabled="form.processing"
-                        data-test="salvar-dados-do-conectus"
-                    >
-                        <Spinner v-if="form.processing" />
-                        Salvar
-                    </Button>
-                </div>
             </fieldset>
+            <div v-if="podeEditar" class="md:col-span-2">
+                <BarraDeAcoes
+                    registro="dados da empresa no Conectus"
+                    :alterado="form.isDirty"
+                    :processando="form.processing"
+                    @descartar="descartar"
+                />
+            </div>
         </form>
     </CardDeSecao>
 </template>

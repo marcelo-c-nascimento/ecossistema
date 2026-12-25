@@ -636,7 +636,7 @@ No Ecossistema, `https://ecossistema.markcel.com.br`, com o seu usuário.
     - Endereço da API: `https://app.encorpus.com.br/ecossistema/v1`.
     - Segredo da API: o D1.
 2. **Desmarque "Pede o primeiro administrador na criação"**. A clínica já tem administrador, e com isso marcado a ativação pediria um que não é usado.
-3. **Salvar a conexão** › **Testar a conexão**.
+3. **Salvar** (na barra no pé da tela) › **Testar a conexão**.
 
 **Conferir:** a mensagem é "Encorpus respondeu (versão 1.0.0)".
 
@@ -649,7 +649,7 @@ No Ecossistema, `https://ecossistema.markcel.com.br`, com o seu usuário.
 
 **Onde:** **Sistemas › Conectus**, cartão **Conexão com o sistema**.
 
-**Fazer:** Endereço da API `https://conectus.markcel.com.br/api/ecossistema/v1`, Segredo da API = o D2. **Salvar a conexão** › **Testar a conexão**.
+**Fazer:** Endereço da API `https://conectus.markcel.com.br/api/ecossistema/v1`, Segredo da API = o D2. **Salvar** (na barra no pé da tela) › **Testar a conexão**.
 
 **Conferir:**
 
@@ -695,7 +695,7 @@ O **Suporte** e os **Enfeites** aparecem ativados dentro do Encorpus, lidos da c
 
 **Onde:** **Sistemas › Encorpus** › Conexão com o sistema.
 
-**Fazer:** marque de novo **Pede o primeiro administrador na criação** › **Salvar a conexão**. Vale para as próximas clínicas.
+**Fazer:** marque de novo **Pede o primeiro administrador na criação** › **Salvar** (na barra no pé da tela). Vale para as próximas clínicas.
 
 **Conferir:** a caixa fica marcada depois de recarregar a página.
 

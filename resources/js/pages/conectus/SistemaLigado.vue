@@ -4,6 +4,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Copy, KeyRound, ShieldOff } from '@lucide/vue';
 import { computed } from 'vue';
 import { toast } from 'vue-sonner';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -11,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { classeDaTabela, classeDoCampo, dataEHora } from '@/lib/estilos';
 
 type Dados = {
@@ -79,7 +79,15 @@ const dados = useForm({
 });
 
 function salvar(): void {
-    dados.put(base.value, { preserveScroll: true });
+    dados.put(base.value, {
+        preserveScroll: true,
+        onSuccess: () => dados.defaults(),
+    });
+}
+
+function descartar(): void {
+    dados.reset();
+    dados.clearErrors();
 }
 
 async function gerar(tipo: 'token' | 'segredo'): Promise<void> {
@@ -214,17 +222,15 @@ async function copiar(texto: string): Promise<void> {
                 <Label class="flex items-center gap-3"
                     ><Checkbox v-model="dados.ativo" /> Sistema ativo</Label
                 >
-                <div v-if="administrador" class="flex justify-end">
-                    <Button
-                        type="submit"
-                        :disabled="dados.processing"
-                        data-test="salvar-sistema"
-                    >
-                        <Spinner v-if="dados.processing" />
-                        Salvar
-                    </Button>
-                </div>
             </fieldset>
+            <div v-if="administrador" class="md:col-span-2">
+                <BarraDeAcoes
+                    registro="sistema ligado"
+                    :alterado="dados.isDirty"
+                    :processando="dados.processing"
+                    @descartar="descartar"
+                />
+            </div>
         </form>
     </CardDeSecao>
 

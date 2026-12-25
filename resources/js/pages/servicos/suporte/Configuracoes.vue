@@ -2,13 +2,13 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { computed } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CampoFormatado from '@/components/base/CampoFormatado.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
 
 const props = defineProps<{
     configuracao: {
@@ -32,7 +32,15 @@ const form = useForm({
 });
 
 function salvar(): void {
-    form.put('/servicos/suporte/configuracoes', { preserveScroll: true });
+    form.put('/servicos/suporte/configuracoes', {
+        preserveScroll: true,
+        onSuccess: () => form.defaults(),
+    });
+}
+
+function descartar(): void {
+    form.reset();
+    form.clearErrors();
 }
 </script>
 
@@ -107,19 +115,15 @@ function salvar(): void {
                         required
                     />
                 </Campo>
-                <div
-                    v-if="administrador"
-                    class="flex justify-end md:col-span-2"
-                >
-                    <Button
-                        type="submit"
-                        :disabled="form.processing"
-                        data-test="salvar-suporte"
-                    >
-                        <Spinner v-if="form.processing" /> Salvar
-                    </Button>
-                </div>
             </fieldset>
+            <div v-if="administrador" class="md:col-span-2">
+                <BarraDeAcoes
+                    registro="configurações do Suporte"
+                    :alterado="form.isDirty"
+                    :processando="form.processing"
+                    @descartar="descartar"
+                />
+            </div>
         </form>
     </CardDeSecao>
 </template>

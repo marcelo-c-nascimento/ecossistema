@@ -8,6 +8,8 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
+import { criarBarraUnica } from '@/components/base/barraUnica';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
 import ConexaoDoSistema from '@/components/ecossistema/ConexaoDoSistema.vue';
@@ -74,6 +76,8 @@ const pagina = usePage();
 const administrador = computed(
     () => !!pagina.props.auth.usuario?.administrador,
 );
+/** Uma barra só na ficha: a conexão, o módulo aberto e os dados. */
+const barra = criarBarraUnica();
 const novoModulo = ref(false);
 const editando = ref<number | null>(null);
 const atualizando = ref(false);
@@ -400,4 +404,14 @@ async function excluir(): Promise<void> {
             :somente-leitura="!administrador"
         />
     </CardDeSecao>
+
+    <BarraDeAcoes
+        v-if="barra.temPartes.value"
+        registro="sistema"
+        :alterado="barra.alterado.value"
+        :processando="barra.processando.value"
+        enviar="clique"
+        @salvar="barra.salvar"
+        @descartar="barra.descartar"
+    />
 </template>

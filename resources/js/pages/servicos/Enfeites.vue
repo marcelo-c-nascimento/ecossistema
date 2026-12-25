@@ -13,6 +13,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -202,9 +203,17 @@ function ajustarTransparencia(
     formDaTransparencia[campo] = limitar(valor, 0, 100);
 }
 
-function salvarTransparencia(): void {
-    formDaTransparencia.put('/servicos/enfeites/transparencia', {
-        preserveScroll: true,
+function salvarTransparencia(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        formDaTransparencia.put('/servicos/enfeites/transparencia', {
+            preserveScroll: true,
+            onSuccess: () => {
+                gravou = true;
+                formDaTransparencia.defaults();
+            },
+            onFinish: () => resolve(gravou),
+        });
     });
 }
 
@@ -220,9 +229,17 @@ function alternarEfeito(desligado: boolean | 'indeterminate'): void {
     formDoEfeito.intensidade = desligado === true ? 0 : EFEITO_PADRAO;
 }
 
-function salvarEfeito(): void {
-    formDoEfeito.put('/servicos/enfeites/efeito-do-mouse', {
-        preserveScroll: true,
+function salvarEfeito(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        formDoEfeito.put('/servicos/enfeites/efeito-do-mouse', {
+            preserveScroll: true,
+            onSuccess: () => {
+                gravou = true;
+                formDoEfeito.defaults();
+            },
+            onFinish: () => resolve(gravou),
+        });
     });
 }
 
@@ -416,29 +433,79 @@ watch(
     },
 );
 
-function salvarData(): void {
-    if (aberta.value === 'nova') {
-        form.post('/servicos/enfeites/datas', { preserveScroll: true });
-
-        return;
-    }
-
-    if (dataAberta.value) {
-        form.put(`/servicos/enfeites/datas/${dataAberta.value.id}`, {
+function salvarData(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let gravou = false;
+        const opcoes = {
             preserveScroll: true,
-            onSuccess: () => form.defaults(),
-        });
+            onSuccess: () => {
+                gravou = true;
+                form.defaults();
+            },
+            onFinish: () => resolve(gravou),
+        };
+
+        if (aberta.value === 'nova') {
+            form.post('/servicos/enfeites/datas', opcoes);
+        } else if (dataAberta.value) {
+            form.put(`/servicos/enfeites/datas/${dataAberta.value.id}`, opcoes);
+        } else {
+            resolve(false);
+        }
+    });
+}
+
+function fecharANova(): void {
+    if (aberta.value === 'nova') {
+        aberta.value = null;
     }
 }
 
-function cancelar(): void {
-    if (aberta.value === 'nova') {
-        aberta.value = null;
+// Uma barra só na tela: a transparência, o efeito do mouse e a data aberta (incluir ou editar).
+const dataAlterada = computed(() => aberta.value !== null && form.isDirty);
+const alteradoNaTela = computed(
+    () =>
+        formDaTransparencia.isDirty || formDoEfeito.isDirty || dataAlterada.value,
+);
+const processandoNaTela = computed(
+    () =>
+        formDaTransparencia.processing ||
+        formDoEfeito.processing ||
+        form.processing,
+);
+/** Só a data nova alterada: a barra fala em criar. */
+const criandoNaTela = computed(
+    () =>
+        aberta.value === 'nova' &&
+        !formDaTransparencia.isDirty &&
+        !formDoEfeito.isDirty,
+);
 
+async function salvarTudo(): Promise<void> {
+    if (formDaTransparencia.isDirty && !(await salvarTransparencia())) {
         return;
     }
 
-    carregarOFormulario();
+    if (formDoEfeito.isDirty && !(await salvarEfeito())) {
+        return;
+    }
+
+    if (dataAlterada.value) {
+        await salvarData();
+    }
+}
+
+function descartarTudo(): void {
+    formDaTransparencia.reset();
+    formDaTransparencia.clearErrors();
+    formDoEfeito.reset();
+    formDoEfeito.clearErrors();
+
+    if (aberta.value === 'nova') {
+        fecharANova();
+    } else if (aberta.value !== null) {
+        carregarOFormulario();
+    }
 }
 
 async function excluir(data: Data): Promise<void> {
@@ -981,7 +1048,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
             titulo="Transparência padrão"
             descricao="Vale para quem não escolheu outra (cada pessoa ajusta a sua em Minha conta › Aparência)."
         >
-            <form class="space-y-4" @submit.prevent="salvarTransparencia">
+            <form class="space-y-4" @submit.prevent="salvarTudo">
                 <Campo
                     v-for="c in CONTROLES_DE_TRANSPARENCIA"
                     :key="c.campo"
@@ -1025,17 +1092,6 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                         </div>
                     </div>
                 </Campo>
-                <Button
-                    type="submit"
-                    :disabled="
-                        formDaTransparencia.processing ||
-                        !formDaTransparencia.isDirty
-                    "
-                    data-test="salvar-transparencia"
-                >
-                    <Spinner v-if="formDaTransparencia.processing" /> Salvar
-                    transparência
-                </Button>
             </form>
         </CardDeSecao>
 
@@ -1043,7 +1099,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
             titulo="Efeito do mouse"
             descricao="Quando o ponteiro entra numa peça (topo, laterais ou rodapé; nunca o fundo), a peça inteira fica mais transparente, devagar, e volta ao sair. A intensidade é quanto ela some: 0% desliga o efeito; 100% a esconde por completo."
         >
-            <form class="space-y-4" @submit.prevent="salvarEfeito">
+            <form class="space-y-4" @submit.prevent="salvarTudo">
                 <Campo
                     rotulo="Intensidade"
                     para="efeito-do-mouse"
@@ -1089,13 +1145,6 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                     />
                     Desligado
                 </Label>
-                <Button
-                    type="submit"
-                    :disabled="formDoEfeito.processing || !formDoEfeito.isDirty"
-                    data-test="salvar-efeito-do-mouse"
-                >
-                    <Spinner v-if="formDoEfeito.processing" /> Salvar efeito
-                </Button>
             </form>
         </CardDeSecao>
     </div>
@@ -1376,7 +1425,18 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
         "
         data-test="data-aberta"
     >
-        <template v-if="dataAberta" #acao>
+        <template v-if="aberta === 'nova'" #acao>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-test="fechar-data-nova"
+                @click="fecharANova"
+            >
+                Fechar
+            </Button>
+        </template>
+        <template v-else-if="dataAberta" #acao>
             <Badge v-if="hoje?.id === dataAberta.id">Hoje</Badge>
             <Button
                 type="button"
@@ -1402,7 +1462,7 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
         </template>
 
         <div class="space-y-6">
-            <form class="space-y-4" @submit.prevent="salvarData">
+            <form class="space-y-4" @submit.prevent="salvarTudo">
                 <div class="grid gap-4 md:grid-cols-2">
                     <Campo
                         rotulo="Nome"
@@ -1536,29 +1596,6 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
                         />
                         Ligada
                     </Label>
-                </div>
-
-                <div class="flex flex-wrap gap-2">
-                    <Button
-                        type="submit"
-                        :disabled="
-                            form.processing ||
-                            (aberta !== 'nova' && !form.isDirty)
-                        "
-                        data-test="salvar-data"
-                    >
-                        <Spinner v-if="form.processing" />
-                        {{ aberta === 'nova' ? 'Incluir' : 'Salvar' }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        :disabled="form.processing"
-                        data-test="cancelar-data"
-                        @click="cancelar"
-                    >
-                        Cancelar
-                    </Button>
                 </div>
             </form>
 
@@ -2029,4 +2066,15 @@ async function removerPeca(data: Data, lugar: LugarDaPeca): Promise<void> {
             </template>
         </div>
     </CardDeSecao>
+
+    <BarraDeAcoes
+        v-if="administrador"
+        :registro="criandoNaTela ? 'data de enfeite' : 'enfeites'"
+        :criando="criandoNaTela"
+        :alterado="alteradoNaTela"
+        :processando="processandoNaTela"
+        enviar="clique"
+        @salvar="salvarTudo"
+        @descartar="descartarTudo"
+    />
 </template>

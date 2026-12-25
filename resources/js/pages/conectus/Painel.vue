@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, CircleAlert, Plug, Save } from '@lucide/vue';
+import { ArrowLeft, CircleAlert, Plug } from '@lucide/vue';
 import { computed } from 'vue';
+import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
 import CardDeSecao from '@/components/base/CardDeSecao.vue';
@@ -122,8 +123,16 @@ const AJUDA_DO_ENDERECO_DO_CONECTUS =
 function salvarProvedor(): void {
     formDoProvedor.put(`${base.value}/provedor`, {
         preserveScroll: true,
-        onSuccess: () => formDoProvedor.reset('chave'),
+        onSuccess: () => {
+            formDoProvedor.reset('chave');
+            formDoProvedor.defaults();
+        },
     });
+}
+
+function descartarProvedor(): void {
+    formDoProvedor.reset();
+    formDoProvedor.clearErrors();
 }
 </script>
 
@@ -309,18 +318,15 @@ function salvarProvedor(): void {
                     {{ provedor.comProvedorProprio }} número(s) de antes
                     continuam com o endereço e a chave próprios.
                 </p>
-                <div
-                    v-if="administrador"
-                    class="flex justify-end md:col-span-2"
-                >
-                    <Button
-                        type="submit"
-                        :disabled="formDoProvedor.processing"
-                        data-test="salvar-provedor"
-                        ><Save /> Salvar</Button
-                    >
-                </div>
             </fieldset>
+            <div v-if="administrador" class="md:col-span-2">
+                <BarraDeAcoes
+                    registro="provedor do WhatsApp"
+                    :alterado="formDoProvedor.isDirty"
+                    :processando="formDoProvedor.processing"
+                    @descartar="descartarProvedor"
+                />
+            </div>
         </form>
     </CardDeSecao>
 
