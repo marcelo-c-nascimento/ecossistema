@@ -69,7 +69,7 @@ function focoAoAbrir(evento: Event): void {
         cn(
           // Só o miolo rola: o título (DialogHeader) fica fixo no alto e a barra (DialogFooter) no
           // rodapé, com o espaço da janela (--dialogo-p) dentro deles.
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 flex flex-col w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden [&>*]:min-w-0 max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border [--dialogo-p:1.5rem] p-[var(--dialogo-p)] has-[[data-slot=dialog-header]]:pt-0 has-[[data-slot=dialog-footer]]:pb-0 [&:has([data-slot=dialog-header])>[data-slot=dialog-close]]:hidden shadow-lg duration-200 sm:max-w-lg',
+          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 flex flex-col w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden [&>*]:min-w-0 max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border [--dialogo-p:1.5rem] p-[var(--dialogo-p)] has-[[data-slot=dialog-header]]:pt-0 has-[[data-slot=dialog-footer]]:pb-0 [scroll-padding-top:var(--cabecalho-da-janela,0px)] [scroll-padding-bottom:var(--rodape-da-janela,0px)] [&:has([data-slot=dialog-header])>[data-slot=dialog-close]]:hidden shadow-lg duration-200 sm:max-w-lg',
           props.class,
         )"
       @open-auto-focus="focoAoAbrir"
