@@ -12,10 +12,11 @@ const props = withDefaults(defineProps<{
 })
 </script>
 
+<!-- Fixa no rodapé da janela (sticky): a barra de ações sempre à vista; o miolo rola por cima. -->
 <template>
   <div
     data-slot="dialog-footer"
-    :class="cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', props.class)"
+    :class="cn('sticky bottom-0 z-10 -mx-[var(--dialogo-p,1.5rem)] flex flex-col-reverse gap-2 bg-background px-[var(--dialogo-p,1.5rem)] pt-3 pb-[var(--dialogo-p,1.5rem)] sm:flex-row sm:justify-end', props.class)"
   >
     <slot />
     <DialogClose v-if="showCloseButton" as-child>
