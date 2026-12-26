@@ -105,9 +105,24 @@ function medir(): void {
     };
 }
 
+/**
+ * Fora da janela a barra vai para o <body> (Teleport): um cartão com animação (transform) em volta
+ * mudaria a referência do "fixa" e ela apareceria no meio da tela. O Salvar envia o formulário pelo
+ * id dele (o informado ou o do <form> em volta, que ganha um id se não tem).
+ */
+const idDoFormulario = ref<string | undefined>(props.formulario);
+let proximoFormulario = 0;
+
 onMounted(() => {
     if (props.janela) {
         return;
+    }
+
+    const formulario = espaco.value?.closest('form');
+
+    if (formulario && !props.formulario) {
+        formulario.id ||= `formulario-da-barra-${++proximoFormulario}`;
+        idDoFormulario.value = formulario.id;
     }
 
     // O <main> do PainelLayout é a coluna estreita do meio (max-w-6xl): a barra mede a coluna
@@ -133,65 +148,67 @@ onBeforeUnmount(() => {
         aria-hidden="true"
         :style="{ height: `${altura}px` }"
     />
-    <div
-        ref="barra"
-        :class="
-            janela
-                ? 'w-full'
-                : 'fixed z-30 rounded-t-2xl border-x border-t border-primary/25 bg-primary-soft px-4 py-2.5 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.18)] backdrop-blur-lg supports-[backdrop-filter]:bg-primary-soft/85 lg:px-7'
-        "
-        :style="janela ? undefined : posicao"
-        data-teste="barra-de-acoes"
-    >
-        <TooltipProvider :delay-duration="150">
-            <div
-                class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end"
-                :class="janela ? '' : 'mx-auto max-w-6xl md:px-4'"
-            >
-                <div class="sm:mr-auto">
-                    <slot name="inicio" />
+    <Teleport to="body" :disabled="janela">
+        <div
+            ref="barra"
+            :class="
+                janela
+                    ? 'w-full'
+                    : 'fixed z-30 rounded-t-2xl border-x border-t border-primary/25 bg-primary-soft px-4 py-2.5 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.18)] backdrop-blur-lg supports-[backdrop-filter]:bg-primary-soft/85 lg:px-7'
+            "
+            :style="janela ? undefined : posicao"
+            data-teste="barra-de-acoes"
+        >
+            <TooltipProvider :delay-duration="150">
+                <div
+                    class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end"
+                    :class="janela ? '' : 'mx-auto max-w-6xl md:px-4'"
+                >
+                    <div class="sm:mr-auto">
+                        <slot name="inicio" />
+                    </div>
+                    <slot name="acoes" />
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <span class="inline-flex" tabindex="-1">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    class="h-8 w-full sm:w-auto"
+                                    :disabled="desativados"
+                                    data-teste="descartar"
+                                    @click="$emit('descartar')"
+                                    >Descartar</Button
+                                >
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent class="max-w-xs px-3 py-2 text-sm">{{
+                            dicaDoDescartar
+                        }}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <span class="inline-flex" tabindex="-1">
+                                <Button
+                                    :type="tipoDoSalvar"
+                                    variant="default"
+                                    class="h-8 w-full sm:w-auto"
+                                    :disabled="desativados"
+                                    :form="janela ? formulario : idDoFormulario"
+                                    data-guia="salvar"
+                                    data-teste="salvar"
+                                    @click="aoSalvar"
+                                >
+                                    {{ processando ? 'Salvando…' : 'Salvar' }}
+                                </Button>
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent class="max-w-xs px-3 py-2 text-sm">{{
+                            dicaDoSalvar
+                        }}</TooltipContent>
+                    </Tooltip>
                 </div>
-                <slot name="acoes" />
-                <Tooltip>
-                    <TooltipTrigger as-child>
-                        <span class="inline-flex" tabindex="-1">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                class="h-8 w-full sm:w-auto"
-                                :disabled="desativados"
-                                data-teste="descartar"
-                                @click="$emit('descartar')"
-                                >Descartar</Button
-                            >
-                        </span>
-                    </TooltipTrigger>
-                    <TooltipContent class="max-w-xs px-3 py-2 text-sm">{{
-                        dicaDoDescartar
-                    }}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                    <TooltipTrigger as-child>
-                        <span class="inline-flex" tabindex="-1">
-                            <Button
-                                :type="tipoDoSalvar"
-                                variant="default"
-                                class="h-8 w-full sm:w-auto"
-                                :disabled="desativados"
-                                :form="formulario"
-                                data-guia="salvar"
-                                data-teste="salvar"
-                                @click="aoSalvar"
-                            >
-                                {{ processando ? 'Salvando…' : 'Salvar' }}
-                            </Button>
-                        </span>
-                    </TooltipTrigger>
-                    <TooltipContent class="max-w-xs px-3 py-2 text-sm">{{
-                        dicaDoSalvar
-                    }}</TooltipContent>
-                </Tooltip>
-            </div>
-        </TooltipProvider>
-    </div>
+            </TooltipProvider>
+        </div>
+    </Teleport>
 </template>

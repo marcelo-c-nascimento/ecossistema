@@ -117,7 +117,7 @@ function excluir(): void {
                 </DialogDescription>
             </DialogHeader>
 
-            <div class="max-h-[50vh] min-w-0 space-y-3 overflow-y-auto text-sm">
+            <div class="min-h-0 min-w-0 space-y-3 overflow-y-auto text-sm">
                 <p
                     v-if="!previa && !erroDaPrevia"
                     class="flex items-center gap-2 text-muted-foreground"

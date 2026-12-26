@@ -170,7 +170,7 @@ function confirmar(): void {
                 </DialogDescription>
             </DialogHeader>
 
-            <div class="max-h-[55vh] min-w-0 space-y-4 overflow-y-auto text-sm">
+            <div class="min-h-0 min-w-0 space-y-4 overflow-y-auto text-sm">
                 <p
                     v-if="!previa && !erroDaPrevia"
                     class="flex items-center gap-2 text-muted-foreground"

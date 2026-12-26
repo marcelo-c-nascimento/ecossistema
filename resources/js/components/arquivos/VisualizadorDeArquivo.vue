@@ -39,7 +39,7 @@ const baixar = computed(() =>
     <Dialog v-model:open="aberto">
         <DialogContent
             v-if="arquivo"
-            class="flex h-[90vh] w-[96vw] max-w-6xl flex-col gap-3 p-4 sm:max-w-6xl"
+            class="flex h-[calc(100dvh-2rem)] w-[96vw] max-w-6xl flex-col gap-3 p-4 sm:max-w-6xl"
             data-test="visualizador-de-arquivo"
         >
             <DialogHeader class="min-w-0 pr-8">
