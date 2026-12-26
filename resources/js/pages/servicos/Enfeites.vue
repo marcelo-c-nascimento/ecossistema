@@ -465,7 +465,9 @@ function fecharANova(): void {
 const dataAlterada = computed(() => aberta.value !== null && form.isDirty);
 const alteradoNaTela = computed(
     () =>
-        formDaTransparencia.isDirty || formDoEfeito.isDirty || dataAlterada.value,
+        formDaTransparencia.isDirty ||
+        formDoEfeito.isDirty ||
+        dataAlterada.value,
 );
 const processandoNaTela = computed(
     () =>

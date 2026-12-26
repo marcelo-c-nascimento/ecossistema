@@ -173,10 +173,7 @@ function copiar(texto: string): void {
                 >
             </template>
 
-            <form
-                class="grid gap-4 sm:grid-cols-2"
-                @submit.prevent="salvar"
-            >
+            <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="salvar">
                 <fieldset :disabled="!podeEditar" class="contents">
                     <Campo
                         v-for="c in i.campos"

@@ -58,7 +58,8 @@ export function criarBarraUnica() {
         salvando = true;
 
         try {
-            for (const parte of [...ativas.value]) {
+            // Uma cópia: a lista pode mudar enquanto as partes salvam.
+            for (const parte of ativas.value.slice()) {
                 if (parte.alterado() && !(await parte.salvar())) {
                     break;
                 }
