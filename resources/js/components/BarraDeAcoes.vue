@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
             :class="
                 janela
                     ? 'w-full'
-                    : 'fixed z-30 rounded-t-2xl border-x border-t border-primary/25 bg-primary-soft px-4 py-2.5 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.18)] backdrop-blur-lg supports-[backdrop-filter]:bg-primary-soft/85 lg:px-7'
+                    : 'fixed z-30 rounded-t-2xl border-x border-t border-primary/25 bg-primary-soft px-4 py-2.5 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.18)] backdrop-blur-lg supports-[backdrop-filter]:bg-primary-soft/85 dark:bg-[hsl(190_26%_13%)] dark:supports-[backdrop-filter]:bg-[hsl(190_26%_13%)] lg:px-7'
             "
             :style="janela ? undefined : posicao"
             data-teste="barra-de-acoes"

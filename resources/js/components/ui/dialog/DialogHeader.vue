@@ -19,7 +19,7 @@ const comFechar = inject(FECHAR_NO_TITULO, false)
     data-slot="dialog-header"
     :class="
       cn(
-        'sticky top-0 z-10 -mx-[var(--dialogo-p,1.5rem)] flex flex-col gap-2 bg-background px-[var(--dialogo-p,1.5rem)] pt-[var(--dialogo-p,1.5rem)] pb-2 text-center sm:text-left',
+        'sticky top-0 z-10 -mx-[var(--dialogo-p,1.5rem)] flex flex-col gap-2 bg-background px-[var(--dialogo-p,1.5rem)] pt-[var(--dialogo-p,1.5rem)] pb-2 -mb-2 text-center sm:text-left',
         comFechar && 'pr-12',
         props.class,
       )

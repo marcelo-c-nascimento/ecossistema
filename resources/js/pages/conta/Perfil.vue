@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import BarraDeAcoes from '@/components/BarraDeAcoes.vue';
 import CabecalhoDaPagina from '@/components/base/CabecalhoDaPagina.vue';
 import Campo from '@/components/base/Campo.vue';
@@ -41,10 +42,7 @@ function descartar(): void {
         </template>
     </CabecalhoDaPagina>
     <CardDeSecao>
-        <form
-            class="grid max-w-lg gap-4"
-            @submit.prevent="salvar"
-        >
+        <form class="grid max-w-lg gap-4" @submit.prevent="salvar">
             <Campo rotulo="Nome" para="nome" :erro="form.errors.nome"
                 ><Input id="nome" v-model="form.nome" required
             /></Campo>
@@ -58,5 +56,13 @@ function descartar(): void {
                 @descartar="descartar"
             />
         </form>
+    </CardDeSecao>
+    <!-- O tema é de cada pessoa, neste navegador: vale na hora, sem Salvar. -->
+    <CardDeSecao
+        titulo="Tema"
+        descricao="Claro, escuro ou o mesmo do aparelho. Vale na hora, para você, neste navegador."
+        data-teste="tema-da-conta"
+    >
+        <AppearanceTabs />
     </CardDeSecao>
 </template>
