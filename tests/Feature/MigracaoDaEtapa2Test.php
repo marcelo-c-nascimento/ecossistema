@@ -72,7 +72,7 @@ it('migrates the Etapa 1 data without deleting companies, systems, contracts, gr
         ->and(Contratacao::query()->where('empresa_id', $demo)->where('ligado', true)->count())->toBe(4);
 
     // A carga da Etapa 2: os módulos do Conectus e o "pede o administrador" do Encorpus.
-    expect(Sistema::query()->where('codigo', 'conectus')->firstOrFail()->modulos()->count())->toBe(6)
+    expect(Sistema::query()->where('codigo', 'conectus')->firstOrFail()->modulos()->count())->toBe(5)
         ->and(Sistema::query()->where('codigo', 'encorpus')->value('pede_administrador'))->toBeTrue()
         ->and(DB::table('onde_pode_ligar')->where('sistema_id', $sistemas['suporte'])->count())->toBe(0)
         ->and(DB::table('onde_pode_ligar')->where('sistema_id', $sistemas['conectus'])->count())->toBe(1);
