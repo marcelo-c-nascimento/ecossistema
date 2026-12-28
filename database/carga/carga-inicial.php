@@ -27,7 +27,6 @@ return [
             ['chave' => 'clientes_vip', 'nome' => 'Clientes VIP', 'descricao' => 'A classificação dos clientes pela situação de compra.'],
             ['chave' => 'metas_e_comissao', 'nome' => 'Metas e comissão', 'descricao' => 'Metas de venda e comissão da equipe.'],
             ['chave' => 'cupons', 'nome' => 'Cupons', 'descricao' => 'Brinde e desconto no aniversário e a baixa do cupom. Desligado, o aniversário é só felicitação.'],
-            ['chave' => 'perguntas_de_fechamento', 'nome' => 'Perguntas de fechamento do aniversário', 'descricao' => 'As perguntas que fecham a conversa do aniversário.'],
         ],
     ],
 ];

@@ -149,7 +149,7 @@ it('switches modules per company: all start on, off is stored', function () {
     $empresa = Empresa::factory()->create();
     $c = Contratacao::query()->create(['empresa_id' => $empresa->id, 'sistema_id' => sistemaDaCarga('conectus')->id, 'identificador' => 'loja-y', 'ligado' => true]);
 
-    expect($c->fresh()->mapaDeModulos())->toBe(['catalogo' => true, 'vendas_do_erp' => true, 'clientes_vip' => true, 'metas_e_comissao' => true, 'cupons' => true, 'perguntas_de_fechamento' => true]);
+    expect($c->fresh()->mapaDeModulos())->toBe(['catalogo' => true, 'vendas_do_erp' => true, 'clientes_vip' => true, 'metas_e_comissao' => true, 'cupons' => true]);
 
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}/modulos/cupons", ['ligado' => false])->assertSessionHasNoErrors();
     $this->actingAs($admin)->put("/empresas/{$empresa->id}/sistemas/{$c->id}/modulos/inexistente", ['ligado' => false])->assertNotFound();
